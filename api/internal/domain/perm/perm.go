@@ -5,6 +5,7 @@ package perm
 const (
 	SelfRead      = "self:read"
 	SelfRenew     = "self:renew"
+	SelfReserve   = "self:reserve"
 	AdminAccess   = "admin:access"
 	BookManage    = "book:manage"
 	CatalogManage = "catalog:manage"
@@ -21,9 +22,9 @@ const (
 	RoleManage    = "role:manage"
 )
 
-// All liệt kê mọi mã quyền, khớp với seed trong migrations/000002_rbac.up.sql.
+// All liệt kê mọi mã quyền, khớp với seed trong migrations (000002, 000004).
 var All = []string{
-	SelfRead, SelfRenew, AdminAccess, BookManage, CatalogManage, ReaderRead,
-	ReaderCreate, CardManage, LoanCreate, LoanReturn, FineCollect, ReportView,
-	SettingRead, SettingUpdate, UserManage, RoleManage,
+	SelfRead, SelfRenew, SelfReserve, AdminAccess, BookManage, CatalogManage,
+	ReaderRead, ReaderCreate, CardManage, LoanCreate, LoanReturn, FineCollect,
+	ReportView, SettingRead, SettingUpdate, UserManage, RoleManage,
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/HutechLibraryManagemant/library-management/api/internal/domain/perm"
+	"github.com/HutechLibraryManagemant/library-management/api/internal/handler"
 )
 
 // Mọi route trong /me và /admin phải gắn một mã quyền có thật.
@@ -14,7 +15,7 @@ func TestProtectedRoutesHaveKnownPermission(t *testing.T) {
 		known[code] = true
 	}
 	seen := map[string]bool{}
-	for _, rt := range Protected() {
+	for _, rt := range Protected(&handler.Handler{}) {
 		key := rt.Method + " " + rt.Path
 		if seen[key] {
 			t.Errorf("route trùng: %s", key)
@@ -40,7 +41,7 @@ func TestPermissionCodesUnique(t *testing.T) {
 		}
 		seen[code] = true
 	}
-	if len(perm.All) != 16 {
-		t.Errorf("có %d mã quyền, thiết kế có 16", len(perm.All))
+	if len(perm.All) != 17 {
+		t.Errorf("có %d mã quyền, thiết kế có 17", len(perm.All))
 	}
 }

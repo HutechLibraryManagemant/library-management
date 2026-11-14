@@ -38,6 +38,28 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 	return token, u, err
 }
 
+// ChangePassword đổi mật khẩu (YC01) và bỏ cờ bắt đổi mật khẩu ở lần đăng nhập đầu.
+func (s *AuthService) ChangePassword(ctx context.Context, userID int64, oldPassword, newPassword string) error {
+	u, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !auth.CheckPassword(u.PasswordHash, oldPassword) {
+		return domain.Rule("WRONG_PASSWORD", "Mật khẩu hiện tại không đúng")
+	}
+	if len([]rune(newPassword)) < 8 {
+		return domain.Rule("PASSWORD_TOO_SHORT", "Mật khẩu mới phải có ít nhất 8 ký tự")
+	}
+	if newPassword == oldPassword {
+		return domain.Rule("PASSWORD_UNCHANGED", "Mật khẩu mới phải khác mật khẩu hiện tại")
+	}
+	hash, err := auth.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	return s.users.UpdatePassword(ctx, userID, hash)
+}
+
 type Me struct {
 	User  *domain.User `json:"user"`
 	Roles []string     `json:"roles"`

@@ -2,6 +2,9 @@
 -include .env
 export
 
+# Database riêng cho test tích hợp (make db tạo sẵn)
+TEST_DATABASE_URL ?= postgres://library:library@localhost:5432/library_test?sslmode=disable
+
 # Không gắn thông tin VCS vào binary (tránh lỗi khi thư mục cha có VCS khác)
 GOFLAGS := -buildvcs=false
 export GOFLAGS
@@ -10,10 +13,10 @@ export GOFLAGS
 
 help:
 	@echo "make setup   cài thư viện Go và npm"
-	@echo "make db      bật PostgreSQL bằng Docker"
+	@echo "make db      bật PostgreSQL bằng Docker (kèm database library_test)"
 	@echo "make api     chạy API Go ở :8080 (tự migrate, tạo admin đầu tiên)"
 	@echo "make web     chạy Vue ở :5173 (proxy /api sang :8080)"
-	@echo "make test    chạy test Go và Vue"
+	@echo "make test    chạy test Go (cả test tích hợp với library_test) và Vue"
 	@echo "make build   build Vue, nhúng vào Go, ra file api/bin/server"
 	@echo "make docker  build image và chạy cả hệ thống bằng Docker Compose"
 
@@ -22,7 +25,8 @@ setup:
 	cd web && npm ci
 
 db:
-	docker compose up -d db
+	docker compose up -d --wait db
+	docker compose exec -T db createdb -U library library_test 2>/dev/null || true
 
 api:
 	cd api && go run ./cmd/server
@@ -31,7 +35,7 @@ web:
 	cd web && npm run dev
 
 test:
-	cd api && go test ./...
+	cd api && TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test ./...
 	cd web && npm test
 
 build:

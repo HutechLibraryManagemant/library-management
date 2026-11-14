@@ -2,6 +2,7 @@
 export type Permission =
   | 'self:read'
   | 'self:renew'
+  | 'self:reserve'
   | 'admin:access'
   | 'book:manage'
   | 'catalog:manage'

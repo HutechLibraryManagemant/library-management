@@ -18,6 +18,9 @@ router.beforeEach(async (to) => {
   const access = checkAccess(to.matched, auth.user !== null, auth.can)
   if (access === 'login') return { name: 'login', query: { redirect: to.fullPath } }
   if (access === 'forbidden') return { name: 'forbidden' }
+
+  // Tài khoản mới (mật khẩu tạm) phải đổi mật khẩu trước khi dùng
+  if (auth.user?.must_change_password && to.name !== 'change-password') return { name: 'change-password' }
 })
 
 export default router

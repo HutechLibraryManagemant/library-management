@@ -15,8 +15,10 @@ import (
 )
 
 func Open(url string) (*gorm.DB, error) {
+	// Không log lỗi SQL ở đây: lỗi nghiệp vụ (trùng email, ISBN…) được đổi thành
+	// thông báo cho người dùng, lỗi bất ngờ được httpx.Abort ghi log.
 	return gorm.Open(postgres.Open(url), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Warn),
+		Logger: logger.Default.LogMode(logger.Silent),
 	})
 }
 

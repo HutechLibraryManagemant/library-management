@@ -62,6 +62,12 @@ func (r *UserRepo) CountActiveWithRole(ctx context.Context, roleCode string) (in
 	return n, err
 }
 
+// UpdatePassword lưu mật khẩu mới và bỏ cờ bắt đổi mật khẩu.
+func (r *UserRepo) UpdatePassword(ctx context.Context, userID int64, hash string) error {
+	return r.db.WithContext(ctx).Exec(
+		"UPDATE users SET password_hash = ?, must_change_password = FALSE WHERE id = ?", hash, userID).Error
+}
+
 // CreateWithRole tạo tài khoản và gán một vai trò trong cùng transaction.
 func (r *UserRepo) CreateWithRole(ctx context.Context, u *domain.User, roleCode string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

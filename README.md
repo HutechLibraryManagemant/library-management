@@ -6,14 +6,15 @@ Thiết kế chi tiết: [docs/DESIGN.md](docs/DESIGN.md) — yêu cầu, use ca
 
 ## Trạng thái
 
-Đã xong khung Sprint 1:
+Đã làm đủ 15 yêu cầu chức năng trong thiết kế (YC01–YC15):
 
-- Migration 18 bảng, seed 3 vai trò, 16 quyền và tham số quy định; server tự migrate khi khởi động.
-- Đăng nhập/đăng xuất bằng JWT trong cookie `httpOnly`; `GET /api/v1/auth/me` trả vai trò và mã quyền.
-- `AuthJWT` nạp quyền từ CSDL (có cache), `RequirePermission` gắn trên từng route trong `/me` và `/admin`.
-- Vue: hai layout, route guard và sidebar lọc theo quyền, trang đăng nhập, Dashboard hiện quyền của tài khoản.
+| Khu | Chức năng |
+| --- | --- |
+| Độc giả | Tra cứu sách (tên, tác giả, thể loại, ISBN), chi tiết sách, đặt giữ sách đang hết, xem thẻ, sách đang mượn, lịch sử, tiền phạt, gia hạn online, đổi mật khẩu |
+| Thủ thư | Danh mục (thể loại, tác giả, NXB), đầu sách và tiếp nhận cuốn sách (mã vạch tự sinh), lập/gia hạn/khóa thẻ, cho mượn, nhận trả (trễ, hư, mất), thu tiền phạt, theo dõi đặt giữ, báo cáo |
+| Quản trị viên | Quy định QĐ1–QĐ8, tài khoản nhân viên (mật khẩu tạm, khóa, đặt lại), vai trò và quyền (RBAC) |
 
-Các API nghiệp vụ đã khai báo route + quyền nhưng còn trả `501 NOT_IMPLEMENTED`; các màn hình tương ứng là trang giữ chỗ ghi sprint sẽ làm.
+Mọi quy định nghiệp vụ được kiểm ở server trong transaction; giao diện chỉ báo sớm. Tài khoản mới (độc giả, nhân viên) nhận mật khẩu tạm và phải đổi ở lần đăng nhập đầu.
 
 ## Chạy trên máy
 
@@ -43,7 +44,7 @@ make web
 
 Vào http://localhost:5173 và đăng nhập bằng `ADMIN_EMAIL` / `ADMIN_PASSWORD` trong `.env` (mặc định `admin@thuvien.local` / `Admin@123456`). Tài khoản admin chỉ được tạo ở lần chạy đầu, khi CSDL chưa có admin.
 
-Các lệnh khác: `make test` (test Go + Vue), `make build` (một file `api/bin/server` chứa cả giao diện), `make docker` (chạy toàn bộ bằng Docker Compose ở http://localhost:8080).
+Các lệnh khác: `make test` (test Go, gồm test tích hợp trên database `library_test` do `make db` tạo, và test Vue), `make build` (một file `api/bin/server` chứa cả giao diện), `make docker` (chạy toàn bộ bằng Docker Compose ở http://localhost:8080).
 
 ## Cấu trúc
 
@@ -56,12 +57,12 @@ api/                     Go
 │   ├── router/          bảng route + mã quyền
 │   ├── service/         quy định nghiệp vụ, nạp quyền
 │   └── …                config, database, auth, repository, handler
-├── migrations/          000001_init, 000002_rbac, 000003_seed_settings
+├── migrations/          000001_init, 000002_rbac, 000003_seed_settings, 000004_reservations
 └── web/                 nhúng web/dist khi build
 web/                     Vue 3 + Vite + shadcn-vue
 ├── src/router/          user/admin/public routes, guard theo quyền
 ├── src/layouts/         UserLayout, AdminLayout (sidebar), AuthLayout
 ├── src/stores/auth.ts   user, roles, permissions, can()
-└── src/pages/           trang đăng nhập, Dashboard, trang giữ chỗ
+└── src/pages/           user/ (tra cứu, tài khoản), admin/ (13 màn hình quản trị), auth/
 docs/DESIGN.md           tài liệu thiết kế
 ```

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LayoutDashboardIcon, LibraryIcon, LogOutIcon, UserIcon } from '@lucide/vue'
+import { KeyRoundIcon, LayoutDashboardIcon, LibraryIcon, LogOutIcon, UserIcon } from '@lucide/vue'
 import { computed } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -55,6 +55,9 @@ async function logout() {
       </DropdownMenuItem>
       <DropdownMenuItem v-if="auth.can('admin:access')" as-child>
         <RouterLink :to="{ name: 'admin.dashboard' }"><LayoutDashboardIcon />Khu quản trị</RouterLink>
+      </DropdownMenuItem>
+      <DropdownMenuItem as-child>
+        <RouterLink :to="{ name: 'change-password' }"><KeyRoundIcon />Đổi mật khẩu</RouterLink>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="logout"><LogOutIcon />Đăng xuất</DropdownMenuItem>

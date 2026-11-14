@@ -24,3 +24,23 @@ var (
 func Forbidden(code string) *AppError {
 	return &AppError{http.StatusForbidden, "FORBIDDEN", "Thiếu quyền " + code}
 }
+
+// BadRequest báo dữ liệu gửi lên sai định dạng hoặc thiếu.
+func BadRequest(msg string) *AppError {
+	return &AppError{http.StatusBadRequest, "BAD_REQUEST", msg}
+}
+
+// NotFound báo không tìm thấy đối tượng với thông điệp cụ thể.
+func NotFound(code, msg string) *AppError {
+	return &AppError{http.StatusNotFound, code, msg}
+}
+
+// Conflict báo trùng dữ liệu (email, ISBN, mã vạch, mã vai trò…).
+func Conflict(code, msg string) *AppError {
+	return &AppError{http.StatusConflict, code, msg}
+}
+
+// Rule báo vi phạm quy định nghiệp vụ (QĐ1–QĐ7, YC14).
+func Rule(code, msg string) *AppError {
+	return &AppError{http.StatusUnprocessableEntity, code, msg}
+}

@@ -24,78 +24,94 @@ type Route struct {
 	Handler    gin.HandlerFunc
 }
 
-// Protected khớp bảng API trong docs/DESIGN.md. Chức năng chưa làm trỏ tới
-// handler.NotImplemented (501); thay bằng handler thật ở sprint tương ứng.
-func Protected() []Route {
-	ni := handler.NotImplemented
+// Protected khớp bảng API trong docs/DESIGN.md.
+func Protected(h *handler.Handler) []Route {
+	const get, post, put, patch, del = http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete
 	return []Route{
-		{http.MethodGet, "/me/card", perm.SelfRead, ni},
-		{http.MethodGet, "/me/loans", perm.SelfRead, ni},
-		{http.MethodPost, "/me/loans/:itemId/renew", perm.SelfRenew, ni},
-		{http.MethodGet, "/me/fines", perm.SelfRead, ni},
+		// Độc giả tự phục vụ (YC09, YC12, YC14)
+		{get, "/me/card", perm.SelfRead, h.MyCard},
+		{get, "/me/loans", perm.SelfRead, h.MyLoans},
+		{post, "/me/loans/:itemId/renew", perm.SelfRenew, h.RenewLoan},
+		{get, "/me/fines", perm.SelfRead, h.MyFines},
+		{get, "/me/reservations", perm.SelfReserve, h.MyReservations},
+		{post, "/me/reservations", perm.SelfReserve, h.Reserve},
+		{del, "/me/reservations/:id", perm.SelfReserve, h.CancelReservation},
 
-		{http.MethodGet, "/admin/dashboard", perm.AdminAccess, ni},
+		{get, "/admin/dashboard", perm.AdminAccess, h.Dashboard},
 
-		{http.MethodGet, "/admin/books", perm.BookManage, ni},
-		{http.MethodPost, "/admin/books", perm.BookManage, ni},
-		{http.MethodPut, "/admin/books/:id", perm.BookManage, ni},
-		{http.MethodDelete, "/admin/books/:id", perm.BookManage, ni},
-		{http.MethodGet, "/admin/books/:id/copies", perm.BookManage, ni},
-		{http.MethodPost, "/admin/books/:id/copies", perm.BookManage, ni},
+		// Sách (YC04)
+		{get, "/admin/books", perm.BookManage, h.SearchBooks},
+		{post, "/admin/books", perm.BookManage, h.CreateBook},
+		{get, "/admin/books/:id", perm.BookManage, h.GetBook},
+		{put, "/admin/books/:id", perm.BookManage, h.UpdateBook},
+		{del, "/admin/books/:id", perm.BookManage, h.DeleteBook},
+		{get, "/admin/books/:id/copies", perm.BookManage, h.ListCopies},
+		{post, "/admin/books/:id/copies", perm.BookManage, h.AddCopies},
 
-		{http.MethodGet, "/admin/categories", perm.CatalogManage, ni},
-		{http.MethodPost, "/admin/categories", perm.CatalogManage, ni},
-		{http.MethodPut, "/admin/categories/:id", perm.CatalogManage, ni},
-		{http.MethodGet, "/admin/authors", perm.CatalogManage, ni},
-		{http.MethodPost, "/admin/authors", perm.CatalogManage, ni},
-		{http.MethodPut, "/admin/authors/:id", perm.CatalogManage, ni},
-		{http.MethodGet, "/admin/publishers", perm.CatalogManage, ni},
-		{http.MethodPost, "/admin/publishers", perm.CatalogManage, ni},
-		{http.MethodPut, "/admin/publishers/:id", perm.CatalogManage, ni},
+		// Đọc danh mục chỉ cần vào khu quản trị (form sách dùng); sửa cần catalog:manage
+		{get, "/admin/categories", perm.AdminAccess, h.ListNamed("categories")},
+		{post, "/admin/categories", perm.CatalogManage, h.CreateNamed("categories")},
+		{put, "/admin/categories/:id", perm.CatalogManage, h.UpdateNamed("categories")},
+		{get, "/admin/authors", perm.AdminAccess, h.ListNamed("authors")},
+		{post, "/admin/authors", perm.CatalogManage, h.CreateNamed("authors")},
+		{put, "/admin/authors/:id", perm.CatalogManage, h.UpdateNamed("authors")},
+		{get, "/admin/publishers", perm.AdminAccess, h.ListNamed("publishers")},
+		{post, "/admin/publishers", perm.CatalogManage, h.CreateNamed("publishers")},
+		{put, "/admin/publishers/:id", perm.CatalogManage, h.UpdateNamed("publishers")},
 
-		{http.MethodGet, "/admin/readers", perm.ReaderRead, ni},
-		{http.MethodPost, "/admin/readers", perm.ReaderCreate, ni},
-		{http.MethodPost, "/admin/readers/:id/card/renew", perm.CardManage, ni},
-		{http.MethodPatch, "/admin/cards/:id", perm.CardManage, ni},
+		// Độc giả, thẻ (YC02, YC03)
+		{get, "/admin/readers", perm.ReaderRead, h.ListReaders},
+		{post, "/admin/readers", perm.ReaderCreate, h.CreateReader},
+		{get, "/admin/readers/:id", perm.ReaderRead, h.GetReader},
+		{post, "/admin/readers/:id/card/renew", perm.CardManage, h.RenewCard},
+		{patch, "/admin/cards/:id", perm.CardManage, h.SetCardStatus},
 
-		{http.MethodPost, "/admin/loans", perm.LoanCreate, ni},
-		{http.MethodPost, "/admin/returns", perm.LoanReturn, ni},
-		{http.MethodGet, "/admin/payments", perm.FineCollect, ni},
-		{http.MethodPost, "/admin/payments", perm.FineCollect, ni},
-		{http.MethodGet, "/admin/reports/:type", perm.ReportView, ni},
+		// Mượn, trả, phạt, đặt giữ (YC06, YC07, YC08, YC14)
+		{get, "/admin/loans/check", perm.LoanCreate, h.CheckCard},
+		{get, "/admin/loans/copy", perm.LoanCreate, h.LookupCopy},
+		{post, "/admin/loans", perm.LoanCreate, h.Borrow},
+		{get, "/admin/returns/lookup", perm.LoanReturn, h.ReturnLookup},
+		{post, "/admin/returns", perm.LoanReturn, h.Return},
+		{get, "/admin/payments", perm.FineCollect, h.ListPayments},
+		{get, "/admin/payments/debt", perm.FineCollect, h.DebtByCard},
+		{post, "/admin/payments", perm.FineCollect, h.CollectPayment},
+		{get, "/admin/reservations", perm.LoanCreate, h.AdminReservations},
 
-		{http.MethodGet, "/admin/settings", perm.SettingRead, ni},
-		{http.MethodPut, "/admin/settings", perm.SettingUpdate, ni},
+		// Báo cáo, quy định (YC13, YC10)
+		{get, "/admin/reports/:type", perm.ReportView, h.Report},
+		{get, "/admin/settings", perm.SettingRead, h.GetSettings},
+		{put, "/admin/settings", perm.SettingUpdate, h.UpdateSettings},
 
-		{http.MethodGet, "/admin/staff", perm.UserManage, ni},
-		{http.MethodPost, "/admin/staff", perm.UserManage, ni},
-		{http.MethodPatch, "/admin/staff/:id", perm.UserManage, ni},
-		{http.MethodPut, "/admin/staff/:id/roles", perm.RoleManage, ni},
-		{http.MethodGet, "/admin/permissions", perm.RoleManage, ni},
-		{http.MethodGet, "/admin/roles", perm.RoleManage, ni},
-		{http.MethodPost, "/admin/roles", perm.RoleManage, ni},
-		{http.MethodPut, "/admin/roles/:id", perm.RoleManage, ni},
-		{http.MethodDelete, "/admin/roles/:id", perm.RoleManage, ni},
+		// Nhân viên, vai trò (YC11, YC15)
+		{get, "/admin/staff", perm.UserManage, h.ListStaff},
+		{post, "/admin/staff", perm.UserManage, h.CreateStaff},
+		{patch, "/admin/staff/:id", perm.UserManage, h.UpdateStaff},
+		{put, "/admin/staff/:id/roles", perm.RoleManage, h.AssignRoles},
+		{get, "/admin/permissions", perm.RoleManage, h.ListPermissions},
+		{get, "/admin/roles", perm.RoleManage, h.ListRoles},
+		{post, "/admin/roles", perm.RoleManage, h.CreateRole},
+		{put, "/admin/roles/:id", perm.RoleManage, h.UpdateRole},
+		{del, "/admin/roles/:id", perm.RoleManage, h.DeleteRole},
 	}
 }
 
-func New(jwtSecret string, h *handler.Handlers, perms middleware.PermissionLoader) *gin.Engine {
+func New(jwtSecret string, h *handler.Handler, perms middleware.PermissionLoader) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 	_ = r.SetTrustedProxies(nil)
 
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", handler.Health)
-	v1.POST("/auth/login", h.Auth.Login)
-	v1.GET("/books", handler.NotImplemented)
-	v1.GET("/books/:id", handler.NotImplemented)
-	v1.GET("/categories", handler.NotImplemented)
+	v1.POST("/auth/login", h.Login)
+	v1.GET("/books", h.SearchBooks)
+	v1.GET("/books/:id", h.GetBook)
+	v1.GET("/categories", h.ListNamed("categories"))
 
 	authed := v1.Group("", middleware.AuthJWT(jwtSecret, perms))
-	authed.GET("/auth/me", h.Auth.Me)
-	authed.POST("/auth/logout", h.Auth.Logout)
-	authed.PUT("/auth/password", handler.NotImplemented)
-	for _, rt := range Protected() {
+	authed.GET("/auth/me", h.AuthMe)
+	authed.POST("/auth/logout", h.Logout)
+	authed.PUT("/auth/password", h.ChangePassword)
+	for _, rt := range Protected(h) {
 		authed.Handle(rt.Method, rt.Path, middleware.RequirePermission(rt.Permission), rt.Handler)
 	}
 

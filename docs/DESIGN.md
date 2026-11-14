@@ -37,7 +37,7 @@ Giả định (đổi được nếu đề nhóm khác):
 - Mượn và trả làm tại quầy: thủ thư quét số thẻ và mã vạch cuốn sách; độc giả không tự mượn online.
 - Lập thẻ đồng thời tạo tài khoản đăng nhập cho độc giả (email + mật khẩu tạm, buộc đổi ở lần đăng nhập đầu) và gán vai trò `reader`.
 - CSDL dùng PostgreSQL. Đề CNPM gợi ý MySQL/SQLite nên vẫn đổi được: chỉ thay driver GORM và script migration.
-- Ngoài phạm vi: thanh toán online, email nhắc hạn trả, đặt giữ sách (để ở mức "Có thể có"), phân quyền theo dữ liệu (ví dụ theo chi nhánh).
+- Ngoài phạm vi: thanh toán online, email nhắc hạn trả (độc giả xem lượt đặt giữ đã về ở trang Tài khoản của tôi), phân quyền theo dữ liệu (ví dụ theo chi nhánh).
 
 ## 2. Yêu cầu
 
@@ -60,7 +60,7 @@ Hệ thống có 15 yêu cầu chức năng, 12 ở mức "Phải có"; mọi co
 | YC11 | Quản lý tài khoản nhân viên (tạo, khóa, đặt lại mật khẩu) | Quản trị viên | — | Phải có |
 | YC12 | Gia hạn mượn online | Độc giả | QĐ3 | Nên có |
 | YC13 | Báo cáo: lượt mượn theo thể loại, sách trả trễ, độc giả còn nợ | Thủ thư | — | Nên có |
-| YC14 | Đặt giữ sách đang được mượn | Độc giả | — | Có thể có |
+| YC14 | Đặt giữ sách đang được mượn | Độc giả | QĐ8 | Có thể có (đã làm) |
 | YC15 | Quản lý vai trò và quyền (RBAC): tạo/sửa/xóa vai trò, chọn quyền cho vai trò, gán vai trò cho tài khoản | Quản trị viên | QĐ7 | Phải có |
 
 ### 2.2. Quy định nghiệp vụ
@@ -72,8 +72,9 @@ Hệ thống có 15 yêu cầu chức năng, 12 ở mức "Phải có"; mọi co
 | QĐ3 | Chỉ cho mượn khi thẻ còn hạn và không bị khóa, không có sách quá hạn chưa trả, tổng sách đang mượn không quá 5, cuốn sách đang sẵn sàng. Hạn trả 14 ngày; gia hạn tối đa 1 lần, mỗi lần 7 ngày, chỉ khi chưa quá hạn | 5 cuốn · 14 ngày · 1 lần · 7 ngày | `max_loans`, `loan_days`, `max_renewals`, `renew_days` |
 | QĐ4 | Trả trễ phạt theo ngày mỗi cuốn; mất sách phạt bằng giá sách; hư sách do thủ thư nhập mức phạt | 1.000 đ/ngày | `fine_per_day` |
 | QĐ5 | Số tiền thu không vượt quá số tiền độc giả đang nợ | — | — |
-| QĐ6 | Quản trị viên được thay đổi các giá trị của QĐ1–QĐ4 | — | — |
+| QĐ6 | Quản trị viên được thay đổi các giá trị của QĐ1–QĐ4 và QĐ8 | — | — |
 | QĐ7 | Quyền của tài khoản = hợp các quyền của mọi vai trò được gán. Vai trò hệ thống (`admin`, `librarian`, `reader`) không xóa được; vai trò `admin` luôn giữ đủ mọi quyền; luôn còn ít nhất 1 tài khoản đang hoạt động có vai trò `admin` | — | — |
+| QĐ8 | Chỉ đặt giữ được đầu sách không còn cuốn sẵn sàng, chưa đang mượn và chưa đặt; mỗi độc giả tối đa 3 lượt đặt đang mở. Cuốn trả về được giữ cho người chờ lâu nhất trong 3 ngày; quá hạn thì chuyển cho người kế tiếp. Sách đang có người chờ thì không gia hạn được | 3 lượt · 3 ngày | `max_reservations`, `hold_days` |
 
 ### 2.3. Yêu cầu phi chức năng
 
@@ -99,6 +100,7 @@ flowchart LR
         UC3(["Xem sách đang mượn, lịch sử"])
         UC4(["Gia hạn mượn online"])
         UC5(["Xem tiền phạt"])
+        UC15(["Đặt giữ sách đang hết"])
     end
 
     subgraph AdminArea["Khu quản trị ( /admin )"]
@@ -116,7 +118,7 @@ flowchart LR
     Reader -. kế thừa .-> Guest
     Admin -. kế thừa .-> Librarian
     Guest --- UC1
-    Reader --- UC2 & UC3 & UC4 & UC5
+    Reader --- UC2 & UC3 & UC4 & UC5 & UC15
     Librarian --- UC6 & UC7 & UC8 & UC9 & UC10 & UC11
     Admin --- UC12 & UC13 & UC14
 ```
@@ -143,7 +145,7 @@ flowchart TB
         S --> R["Repository<br/>GORM, không chứa nghiệp vụ"]
     end
 
-    DB[("PostgreSQL<br/>18 bảng · migrations .sql")]
+    DB[("PostgreSQL<br/>19 bảng · migrations .sql")]
 
     Core -- "HTTPS · JSON /api/v1 · cookie JWT httpOnly" --> MW
     R -- "GORM · SELECT … FOR UPDATE" --> DB
@@ -187,6 +189,7 @@ Mã quyền viết theo dạng `tài-nguyên:hành-động`, khai báo một l�
 | --- | --- | --- | --- | --- | --- |
 | Cá nhân | `self:read` | Xem thẻ, sách đang mượn, lịch sử, tiền phạt của chính mình | ✓ | | |
 | Cá nhân | `self:renew` | Gia hạn mượn online | ✓ | | |
+| Cá nhân | `self:reserve` | Đặt giữ sách đang hết, hủy đặt giữ | ✓ | | |
 | Khu quản trị | `admin:access` | Vào khu `/admin`, xem Dashboard | | ✓ | ✓ |
 | Sách | `book:manage` | Thêm, sửa, xóa đầu sách và cuốn sách | | ✓ | ✓ |
 | Sách | `catalog:manage` | Quản lý thể loại, tác giả, NXB | | ✓ | ✓ |
@@ -202,6 +205,8 @@ Mã quyền viết theo dạng `tài-nguyên:hành-động`, khai báo một l�
 | Hệ thống | `user:manage` | Tạo, khóa, đặt lại mật khẩu tài khoản nhân viên | | | ✓ |
 | Hệ thống | `role:manage` | Tạo/sửa/xóa vai trò, chọn quyền, gán vai trò cho tài khoản | | | ✓ |
 
+Đọc danh sách thể loại/tác giả/NXB chỉ cần `admin:access` (form đầu sách dùng); thêm, sửa cần `catalog:manage`.
+
 Ví dụ vai trò tự tạo: `cashier` (thu ngân) chỉ có `admin:access`, `reader:read`, `fine:collect` — vào được khu quản trị nhưng sidebar chỉ hiện mục Thu tiền phạt.
 
 ### 5.2. Quy tắc
@@ -209,6 +214,7 @@ Ví dụ vai trò tự tạo: `cashier` (thu ngân) chỉ có `admin:access`, `r
 - **Quyền hiệu lực** của tài khoản = hợp quyền của mọi vai trò được gán (QĐ7). Một người vừa là thủ thư vừa là độc giả thì gán cả hai vai trò.
 - **Vai trò hệ thống** (`is_system = true`): `admin`, `librarian`, `reader` không xóa được. Quyền của `librarian` và `reader` sửa được; quyền của `admin` bị khóa, luôn đủ mọi quyền — tránh tự khóa mình ra ngoài.
 - **Admin cuối cùng:** không cho gỡ vai trò `admin` hoặc khóa tài khoản nếu đó là tài khoản `admin` đang hoạt động cuối cùng → `LAST_ADMIN`.
+- **Không sửa tài khoản quyền cao hơn mình:** đổi tên, khóa/mở, đặt lại mật khẩu nhân viên chỉ làm được khi mọi quyền của tài khoản đó mình cũng có → `STAFF_OUTRANKS`. Đặt lại mật khẩu trả mật khẩu tạm cho người thao tác, nên thiếu quy tắc này thì người chỉ có `user:manage` chiếm được tài khoản admin.
 - **Xóa vai trò** chỉ khi không còn tài khoản nào giữ vai trò đó → `ROLE_IN_USE`.
 - **Quyền mới:** migration nào thêm mã quyền cũng đồng thời gán quyền đó cho `admin`.
 - **RBAC không thay kiểm tra sở hữu:** các API `/me/*` luôn lọc theo user id lấy từ token; có `self:read` cũng chỉ đọc được dữ liệu của chính mình.
@@ -455,15 +461,22 @@ Danh sách API (tiền tố `/api/v1`):
 | GET | `/me/loans?status=active` (hoặc `history`) | `self:read` | Đang mượn / lịch sử | YC09 |
 | POST | `/me/loans/:itemId/renew` | `self:renew` | Gia hạn một cuốn | YC12 |
 | GET | `/me/fines` | `self:read` | Phiếu phạt, đã trả, còn nợ | YC09 |
+| GET, POST | `/me/reservations` | `self:reserve` | Lượt đặt giữ của tôi / đặt giữ một đầu sách | YC14 |
+| DELETE | `/me/reservations/:id` | `self:reserve` | Hủy đặt giữ | YC14 |
 | GET | `/admin/dashboard` | `admin:access` | Số liệu Dashboard | — |
 | GET, POST, PUT, DELETE | `/admin/books`, `/admin/books/:id/copies` | `book:manage` | Tiếp nhận, sửa đầu sách và cuốn sách | YC04 |
-| GET, POST, PUT | `/admin/categories`, `/admin/authors`, `/admin/publishers` | `catalog:manage` | Danh mục | YC04 |
-| GET | `/admin/readers` | `reader:read` | Danh sách, hồ sơ độc giả | YC02 |
+| GET | `/admin/categories`, `/admin/authors`, `/admin/publishers` | `admin:access` | Đọc danh mục | YC04 |
+| POST, PUT | `/admin/categories`, `/admin/authors`, `/admin/publishers` | `catalog:manage` | Thêm, sửa danh mục | YC04 |
+| GET | `/admin/readers`, `/admin/readers/:id` | `reader:read` | Danh sách, hồ sơ độc giả | YC02 |
 | POST | `/admin/readers` | `reader:create` | Lập thẻ | YC02 |
 | POST | `/admin/readers/:id/card/renew` | `card:manage` | Gia hạn thẻ | YC03 |
 | PATCH | `/admin/cards/:id` | `card:manage` | Khóa / mở thẻ | YC03 |
+| GET | `/admin/loans/check?card_no=`, `/admin/loans/copy?barcode=` | `loan:create` | Kiểm thẻ và cuốn sách trước khi cho mượn | YC06 |
 | POST | `/admin/loans` | `loan:create` | Cho mượn | YC06 |
+| GET | `/admin/returns/lookup?barcode=` | `loan:return` | Lượt mượn đang mở + phạt trễ dự tính | YC07 |
 | POST | `/admin/returns` | `loan:return` | Nhận trả | YC07 |
+| GET | `/admin/reservations?status=` | `loan:create` | Danh sách đặt giữ cho thủ thư | YC14 |
+| GET | `/admin/payments/debt?card_no=` | `fine:collect` | Nợ, phiếu phạt, phiếu thu của độc giả | YC08 |
 | GET, POST | `/admin/payments` | `fine:collect` | Phiếu thu tiền phạt | YC08 |
 | GET | `/admin/reports/:type` | `report:view` | `loans-by-category`, `overdue`, `debtors` | YC13 |
 | GET | `/admin/settings` | `setting:read` | Xem quy định | YC10 |
@@ -486,7 +499,7 @@ Quy ước phản hồi: 400 dữ liệu sai định dạng, 401 chưa đăng nh
 
 ## 8. Thiết kế dữ liệu
 
-Cơ sở dữ liệu có 18 bảng, chia theo 3 loại thực thể của bài PTTKHT: cơ bản (sách, vai trò, quyền), đối tượng ngoài (người, tổ chức) và nghiệp vụ (phiếu, luôn có thời gian). Mọi lượt mượn đi qua `loan_items`, nối cuốn sách với phiếu mượn của độc giả; mọi quyết định quyền đi qua `user_roles` → `role_permissions`.
+Cơ sở dữ liệu có 19 bảng, chia theo 3 loại thực thể của bài PTTKHT: cơ bản (sách, vai trò, quyền), đối tượng ngoài (người, tổ chức) và nghiệp vụ (phiếu, luôn có thời gian). Mọi lượt mượn đi qua `loan_items`, nối cuốn sách với phiếu mượn của độc giả; mọi quyết định quyền đi qua `user_roles` → `role_permissions`.
 
 ```mermaid
 erDiagram
@@ -501,6 +514,8 @@ erDiagram
     readers ||--o{ loans : "mượn"
     readers ||--o{ library_cards : "sở hữu"
     readers ||--o{ payments : "nộp"
+    readers ||--o{ reservations : "đặt giữ"
+    books ||--o{ reservations : "được đặt"
     users ||--o| readers : "là"
     users ||--o{ loans : "lập phiếu"
     users ||--o{ user_roles : "được gán"
@@ -622,6 +637,16 @@ erDiagram
         bigint collected_by FK
         timestamptz created_at
     }
+    reservations {
+        bigint id PK
+        bigint reader_id FK
+        bigint book_id FK
+        bigint copy_id FK
+        varchar(20) status
+        timestamptz created_at
+        timestamptz ready_at
+        date expires_at
+    }
     settings {
         varchar(50) key PK
         varchar(100) value
@@ -638,7 +663,7 @@ erDiagram
 | `authors` | Tác giả | Đối tượng ngoài | — |
 | `books` | Đầu sách | Cơ bản | isbn UNIQUE; publish_year theo QĐ2 (kiểm ở service) |
 | `book_authors` | Sách – tác giả | Liên kết | Khóa chính kép, giải quan hệ n–n |
-| `book_copies` | Cuốn sách | Cơ bản | barcode UNIQUE; status ∈ available, borrowed, damaged, lost |
+| `book_copies` | Cuốn sách | Cơ bản | barcode UNIQUE; status ∈ available, borrowed, reserved, damaged, lost |
 | `users` | Tài khoản | Đối tượng ngoài | email UNIQUE; không còn cột role — vai trò nằm ở `user_roles` |
 | `roles` | Vai trò | Cơ bản | code UNIQUE; `is_system` chặn xóa (QĐ7) |
 | `permissions` | Quyền | Cơ bản | code UNIQUE; chỉ migration thêm/xóa |
@@ -650,6 +675,7 @@ erDiagram
 | `loan_items` | Chi tiết mượn | Nghiệp vụ | Mỗi cuốn chỉ có một lượt mượn đang mở |
 | `fines` | Phiếu phạt | Nghiệp vụ | reason ∈ late, damaged, lost; amount > 0 |
 | `payments` | Phiếu thu phạt | Nghiệp vụ | amount > 0 và ≤ số nợ (QĐ5, kiểm ở service) |
+| `reservations` | Đặt giữ | Nghiệp vụ | status ∈ waiting, ready, fulfilled, cancelled, expired; mỗi độc giả một lượt mở cho một đầu sách; mỗi cuốn chỉ giữ cho một lượt |
 | `settings` | Tham số quy định | Tham số | Service đọc mỗi lần kiểm QĐ; cần `setting:update` để sửa |
 
 Nợ phạt của độc giả = tổng `fines.amount` (nối qua `loan_items` → `loans`) trừ tổng `payments.amount`, tính khi cần chứ không lưu cột số dư để tránh lệch. Hai ràng buộc quan trọng nhất được đảm bảo ngay trong CSDL, không chỉ ở code:
@@ -664,7 +690,7 @@ CREATE UNIQUE INDEX uq_open_loan_item ON loan_items (copy_id) WHERE returned_at 
 
 ## 9. Sơ đồ màn hình và đặc tả
 
-Khu độc giả có 3 màn hình, khu quản trị có 10, dùng chung màn hình Đăng nhập; sau đăng nhập hệ thống rẽ nhánh theo quyền `admin:access`. Mỗi mục menu quản trị chỉ hiện khi tài khoản có quyền của mục đó. Ba màn hình viền đậm là màn hình chính của đề Bài 4, được đặc tả ở các bảng bên dưới.
+Khu độc giả có 3 màn hình, khu quản trị có 13, dùng chung màn hình Đăng nhập và Đổi mật khẩu (tài khoản dùng mật khẩu tạm bị chuyển tới trang này cho tới khi đổi); sau đăng nhập hệ thống rẽ nhánh theo quyền `admin:access`. Mỗi mục menu quản trị chỉ hiện khi tài khoản có quyền của mục đó. Ba màn hình viền đậm là màn hình chính của đề Bài 4, được đặc tả ở các bảng bên dưới.
 
 ```mermaid
 flowchart LR
@@ -688,6 +714,8 @@ flowchart LR
         Dash --> Borrow["Cho mượn sách"]
         Dash --> Return["Nhận trả sách"]
         Dash --> Pay["Thu tiền phạt"]
+        Dash --> Holds["Đặt giữ"]
+        Dash --> Catalog["Danh mục"]
         Dash --> Reports["Báo cáo"]
         Dash --> Settings["Quy định"]
         Dash --> Staff["Nhân viên"]
@@ -748,7 +776,17 @@ Kiểm tra ở màn hình chỉ để báo sớm; server kiểm tra lại toàn 
 | Tổng phạt | Chỉ đọc | Cộng phạt trễ và phạt hư/mất của các dòng |
 | Nút Xác nhận trả | Button | POST `/admin/returns`; thành công → toast, có phạt và có `fine:collect` thì gợi ý sang Thu tiền phạt |
 
-### 9.4. Màn hình Vai trò & quyền (`/admin/roles`)
+### 9.4. Đặt giữ (YC14)
+
+| Màn hình | Thành phần chính |
+| --- | --- |
+| Chi tiết sách (độc giả) | Sách đang hết → nút "Đặt giữ sách này"; đã đặt thì hiện thứ tự chờ hoặc "Sách đã về, đang giữ cho bạn" |
+| Tài khoản của tôi → tab Đặt giữ | Danh sách lượt đặt: trạng thái, thứ tự chờ, hạn đến lấy; nút Hủy |
+| Đặt giữ (quản trị, `/admin/reservations`) | Lọc theo trạng thái; lượt "Sách đã về" ghi mã vạch cuốn cần để riêng và hạn giữ |
+| Nhận trả sách | Cuốn vừa trả có người chờ → báo "Để riêng cho …" |
+| Cho mượn sách | Cuốn đang giữ chỉ thêm được vào giỏ của đúng người đặt |
+
+### 9.5. Màn hình Vai trò & quyền (`/admin/roles`)
 
 | Thành phần | Kiểu | Ràng buộc / xử lý |
 | --- | --- | --- |
@@ -816,6 +854,13 @@ sequenceDiagram
 
 **Thu phạt** — nợ hiện tại = tổng phạt − tổng đã thu; số tiền thu lớn hơn nợ → `PAYMENT_EXCEEDS_DEBT` (QĐ5).
 
+**Đặt giữ (YC14, QĐ8)** — không cần tác vụ nền: mọi nghiệp vụ mượn, trả, đặt giữ đều gọi `expireHolds` trước.
+
+1. Đặt giữ: kiểm thẻ còn hạn, đầu sách không còn cuốn `available`, độc giả chưa mượn và chưa đặt đầu sách này, chưa vượt `max_reservations` → tạo lượt `waiting`.
+2. Một cuốn rảnh (trả bình thường, nhập mới, lượt giữ hết hạn hoặc bị hủy) → `assignHold`: lượt `waiting` lâu nhất thành `ready`, cuốn chuyển `reserved`, giữ đến hôm nay + `hold_days`; không ai chờ thì cuốn về `available`.
+3. Cho mượn cuốn `reserved`: chỉ người được giữ mượn được (`COPY_RESERVED`); mượn xong lượt thành `fulfilled`.
+4. `expireHolds`: lượt `ready` quá `expires_at` → `expired`, cuốn chuyển cho người kế tiếp.
+
 **Sửa quyền của vai trò** — `RoleService.Update(roleID, name, codes)`: vai trò `admin` → `SYSTEM_ROLE_LOCKED`; mã quyền không có trong `permissions` → 400; thay toàn bộ `role_permissions` của vai trò trong một transaction rồi xóa cache quyền. **Gán vai trò** — `StaffService.AssignRoles(userID, roleIDs)`: nếu thao tác làm số tài khoản `admin` đang hoạt động về 0 → `LAST_ADMIN`.
 
 ## 11. Kiểm thử
@@ -851,6 +896,11 @@ Trọng tâm kiểm thử là `LoanService` và phân quyền, vì đó là nơi
 | TC19 | RBAC | Xóa vai trò `librarian`, hoặc sửa quyền vai trò `admin` | 422 `SYSTEM_ROLE_LOCKED` |
 | TC20 | RBAC | Gỡ vai trò `admin` khỏi tài khoản admin đang hoạt động cuối cùng | 422 `LAST_ADMIN` |
 | TC21 | RBAC | Độc giả A gọi `/me/loans` | Chỉ thấy phiếu của A, không thấy của độc giả khác |
+| TC22 | Đặt giữ | B đặt giữ sách A đang mượn, A trả | Cuốn chuyển `reserved` giữ cho B; C mượn bị `COPY_RESERVED`; B mượn được |
+| TC23 | Đặt giữ | B không đến lấy quá 3 ngày | Lượt của B `expired`, cuốn giữ cho người chờ kế tiếp |
+| TC24 | RBAC | Vai trò chỉ có `user:manage` đặt lại mật khẩu tài khoản admin | 422 `STAFF_OUTRANKS` |
+
+Các test case trên được viết thành test tích hợp trong `api/internal/service/integration_test.go`, chạy trên database `library_test` (`make test`).
 
 ## 12. Kế hoạch thực hiện
 
@@ -861,7 +911,7 @@ Chia 4 sprint, mỗi sprint 2 tuần theo Scrum; sprint nào cũng kết thúc b
 | 1 | Nền tảng | Repo, Docker Compose, migration 18 bảng + seed vai trò/quyền, đăng nhập JWT, `AuthJWT` + `RequirePermission`, 2 layout Vue + route guard theo quyền, CRUD thể loại/tác giả/NXB |
 | 2 | Sách và độc giả | Tiếp nhận đầu sách + cuốn sách, tra cứu ở khu độc giả, lập/gia hạn/khóa thẻ |
 | 3 | Mượn, trả, phạt | Cho mượn, nhận trả, phiếu phạt, phiếu thu, trang Tài khoản của tôi, test TC01–TC13 |
-| 4 | Hoàn thiện | Quy định, nhân viên, màn hình Vai trò & quyền, báo cáo, gia hạn online, test TC14–TC21, đóng gói 1 file chạy + báo cáo đồ án |
+| 4 | Hoàn thiện | Quy định, nhân viên, màn hình Vai trò & quyền, báo cáo, gia hạn online, đặt giữ (YC14, bảng `reservations`), test TC14–TC21, đóng gói 1 file chạy + báo cáo đồ án |
 
 Hồ sơ nộp lấy thẳng từ tài liệu này: đặc tả yêu cầu, sơ đồ use case, ERD + script SQL trong `migrations/`, ma trận phân quyền, sơ đồ màn hình + đặc tả, bảng test case, mã nguồn.
 
@@ -870,6 +920,5 @@ Hồ sơ nộp lấy thẳng từ tài liệu này: đặc tả yêu cầu, sơ 
 - Nhóm mấy người và hạn nộp ngày nào? Quyết định giữ 4 sprint hay gộp lại.
 - Giảng viên có bắt buộc MySQL/SQL Server không? Đề CNPM gợi ý MySQL/SQLite, bài PTTKHT dùng SQL Server.
 - Độc giả có được tự đăng ký tài khoản online không, hay chỉ thủ thư lập thẻ tại quầy?
-- Có làm đặt giữ sách (YC14) không? Nếu có, cần thêm bảng `reservations`, quyền `self:reserve` và luồng báo khi sách được trả.
 - Có cần ghi nhật ký thay đổi phân quyền (ai gán quyền gì cho ai, lúc nào) không? Nếu có, thêm bảng `audit_logs`.
 - Giá trị quy định (tuổi, số sách, số ngày, mức phạt) có phải theo một đề cụ thể của giảng viên không?

@@ -15,6 +15,7 @@ type Config struct {
 	CookieSecure  bool   // true khi chạy sau HTTPS
 	AdminEmail    string // tài khoản admin đầu tiên, chỉ tạo khi chưa có admin nào
 	AdminPassword string
+	Timezone      string // múi giờ để tính "hôm nay" (hạn trả, tiền phạt)
 }
 
 func Load() (Config, error) {
@@ -26,6 +27,7 @@ func Load() (Config, error) {
 		CookieSecure:  os.Getenv("COOKIE_SECURE") == "true",
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+		Timezone:      getenv("APP_TZ", "Asia/Ho_Chi_Minh"),
 	}
 	if cfg.DatabaseURL == "" {
 		return cfg, errors.New("thiếu DATABASE_URL")
