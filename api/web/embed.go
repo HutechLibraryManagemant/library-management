@@ -1,4 +1,4 @@
-// Package web nhúng bản build của Vue (web/dist copy vào api/web/dist khi `make build`)
+// Package web nhúng bản build của giao diện (web/apps/web-antd/dist copy vào api/web/dist khi `make build`)
 // để chạy giao diện và API trong cùng một file, cùng origin.
 package web
 

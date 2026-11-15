@@ -1,6 +1,6 @@
 # Quản lý Thư viện
 
-Đồ án môn Công nghệ phần mềm: hệ thống quản lý thư viện với backend Go (Gin + GORM + PostgreSQL) và frontend Vue 3 + shadcn-vue. Khu độc giả (`/`) và khu quản trị (`/admin`) dùng chung một source Vue. Phân quyền theo RBAC (tài khoản → vai trò → quyền): Go chặn từng API bằng mã quyền, Vue dùng cùng mã quyền để ẩn/hiện route và menu.
+Đồ án môn Công nghệ phần mềm: hệ thống quản lý thư viện với backend Go (Gin + GORM + PostgreSQL) và frontend Vben Admin 5 (Vue 3 + Ant Design Vue). Khu độc giả (`/`) và khu quản trị (`/admin`) dùng chung một app Vben. Phân quyền theo RBAC (tài khoản → vai trò → quyền): Go chặn từng API bằng mã quyền, giao diện dùng cùng mã quyền để lọc route và menu. Quy ước viết giao diện: [CLAUDE.md](CLAUDE.md).
 
 Thiết kế chi tiết: [docs/DESIGN.md](docs/DESIGN.md) — yêu cầu, use case, kiến trúc, phân quyền RBAC, API, ERD, sơ đồ màn hình, xử lý mượn/trả, test case, kế hoạch sprint.
 
@@ -18,7 +18,7 @@ Mọi quy định nghiệp vụ được kiểm ở server trong transaction; gi
 
 ## Chạy trên máy
 
-Cần Go 1.25+, Node 22+, Docker.
+Cần Go 1.25+, Node 22.18+, pnpm 11+ (`corepack enable`), Docker.
 
 ```bash
 cp .env.example .env
@@ -44,7 +44,7 @@ make web
 
 Vào http://localhost:5173 và đăng nhập bằng `ADMIN_EMAIL` / `ADMIN_PASSWORD` trong `.env` (mặc định `admin@thuvien.local` / `Admin@123456`). Tài khoản admin chỉ được tạo ở lần chạy đầu, khi CSDL chưa có admin.
 
-Các lệnh khác: `make test` (test Go, gồm test tích hợp trên database `library_test` do `make db` tạo, và test Vue), `make build` (một file `api/bin/server` chứa cả giao diện), `make docker` (chạy toàn bộ bằng Docker Compose ở http://localhost:8080).
+Các lệnh khác: `make test` (test Go, gồm test tích hợp trên database `library_test` do `make db` tạo, và test giao diện), `make build` (một file `api/bin/server` chứa cả giao diện), `make docker` (chạy toàn bộ bằng Docker Compose ở http://localhost:8080).
 
 ## Cấu trúc
 
@@ -58,11 +58,13 @@ api/                     Go
 │   ├── service/         quy định nghiệp vụ, nạp quyền
 │   └── …                config, database, auth, repository, handler
 ├── migrations/          000001_init, 000002_rbac, 000003_seed_settings, 000004_reservations
-└── web/                 nhúng web/dist khi build
-web/                     Vue 3 + Vite + shadcn-vue
-├── src/router/          user/admin/public routes, guard theo quyền
-├── src/layouts/         UserLayout, AdminLayout (sidebar), AuthLayout
-├── src/stores/auth.ts   user, roles, permissions, can()
-└── src/pages/           user/ (tra cứu, tài khoản), admin/ (13 màn hình quản trị), auth/
+└── web/                 nhúng bản build giao diện khi build
+web/                     monorepo Vben Admin 5 (pnpm), lõi Vben ở packages/ và internal/
+└── apps/web-antd/src/    code của dự án
+    ├── router/          route lõi, khu độc giả, trang quản trị (meta.authority = mã quyền), guard
+    ├── layouts/         basic (khung quản trị Vben), reader (khu độc giả), auth (đăng nhập)
+    ├── store/auth.ts    đăng nhập bằng cookie, nạp mã quyền, can()
+    ├── api/             gọi API Go
+    └── views/           reader/ (tra cứu, chi tiết sách, tài khoản), admin/ (13 màn hình), _core/ (đăng nhập, 403, 404)
 docs/DESIGN.md           tài liệu thiết kế
 ```

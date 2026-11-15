@@ -12,17 +12,17 @@ export GOFLAGS
 .PHONY: help setup db api web test build docker
 
 help:
-	@echo "make setup   cài thư viện Go và npm"
+	@echo "make setup   cài thư viện Go và pnpm (web/ là monorepo Vben)"
 	@echo "make db      bật PostgreSQL bằng Docker (kèm database library_test)"
 	@echo "make api     chạy API Go ở :8080 (tự migrate, tạo admin đầu tiên)"
-	@echo "make web     chạy Vue ở :5173 (proxy /api sang :8080)"
-	@echo "make test    chạy test Go (cả test tích hợp với library_test) và Vue"
-	@echo "make build   build Vue, nhúng vào Go, ra file api/bin/server"
+	@echo "make web     chạy giao diện Vben ở :5173 (proxy /api sang :8080)"
+	@echo "make test    chạy test Go (cả test tích hợp với library_test) và test giao diện"
+	@echo "make build   build giao diện, nhúng vào Go, ra file api/bin/server"
 	@echo "make docker  build image và chạy cả hệ thống bằng Docker Compose"
 
 setup:
 	cd api && go mod download
-	cd web && npm ci
+	cd web && pnpm install --frozen-lockfile
 
 db:
 	docker compose up -d --wait db
@@ -32,16 +32,16 @@ api:
 	cd api && go run ./cmd/server
 
 web:
-	cd web && npm run dev
+	cd web && pnpm dev
 
 test:
 	cd api && TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test ./...
-	cd web && npm test
+	cd web && pnpm exec vitest run apps/web-antd
 
 build:
-	cd web && npm run build
+	cd web && pnpm build
 	find api/web/dist -mindepth 1 ! -name .gitkeep -delete
-	cp -R web/dist/. api/web/dist/
+	cp -R web/apps/web-antd/dist/. api/web/dist/
 	cd api && go build -o bin/server ./cmd/server
 
 docker:

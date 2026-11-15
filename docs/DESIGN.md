@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-11-14
 
-Hệ thống gồm một REST API viết bằng Go và một SPA Vue 3 + shadcn-vue dùng chung cho độc giả lẫn thủ thư. Độc giả dùng khu `/`, nhân viên dùng khu `/admin`. Phân quyền theo RBAC: tài khoản có vai trò, vai trò có quyền, và backend Go kiểm tra mã quyền ở mọi API. Phạm vi bám đề CNPM Bài 4 BT2 (lập thẻ, mượn, trả, quản lý sách) và Bài 6 (sơ đồ màn hình).
+Hệ thống gồm một REST API viết bằng Go và một SPA Vben Admin 5 (Vue 3 + Ant Design Vue) dùng chung cho độc giả lẫn thủ thư. Độc giả dùng khu `/`, nhân viên dùng khu `/admin`. Phân quyền theo RBAC: tài khoản có vai trò, vai trò có quyền, và backend Go kiểm tra mã quyền ở mọi API. Phạm vi bám đề CNPM Bài 4 BT2 (lập thẻ, mượn, trả, quản lý sách) và Bài 6 (sơ đồ màn hình).
 
 ## Mục lục
 
@@ -80,7 +80,7 @@ Hệ thống có 15 yêu cầu chức năng, 12 ở mức "Phải có"; mọi co
 
 - **Bảo mật:** mật khẩu băm bcrypt; JWT nằm trong cookie `httpOnly`, `SameSite=Lax`, hết hạn sau 8 giờ, chỉ chứa user id. Backend kiểm tra mã quyền ở mọi API `/me/*` và `/admin/*`; quyền nạp từ CSDL nên thu hồi quyền có hiệu lực ngay ở request kế tiếp, không chờ token hết hạn.
 - **Toàn vẹn:** mượn và trả chạy trong một transaction, khóa dòng cuốn sách (`SELECT … FOR UPDATE`) để hai quầy không cho mượn cùng một cuốn.
-- **Giao diện:** tiếng Việt; khu quản trị tối ưu cho desktop, khu độc giả dùng được trên điện thoại; có chế độ tối của shadcn-vue.
+- **Giao diện:** tiếng Việt; khu quản trị tối ưu cho desktop, khu độc giả dùng được trên điện thoại; có chế độ tối của Vben.
 - **Bảo trì:** chia lớp handler → service → repository; quy định nằm ở service nên test được bằng `go test` mà không cần giao diện. Code chỉ kiểm mã quyền, không kiểm tên vai trò, nên thêm vai trò mới không phải sửa code.
 
 ## 3. Sơ đồ use case
@@ -127,14 +127,14 @@ Mọi use case trừ "Tra cứu sách" đều «include» Đăng nhập. Độc 
 
 ## 4. Kiến trúc tổng thể
 
-Kiến trúc client–server 3 lớp (CNPM Bài 4): trình duyệt chạy SPA, Go xử lý nghiệp vụ, PostgreSQL lưu dữ liệu. Hai khu giao diện chung một source Vue; quyền được chặn ở middleware Go.
+Kiến trúc client–server 3 lớp (CNPM Bài 4): trình duyệt chạy SPA, Go xử lý nghiệp vụ, PostgreSQL lưu dữ liệu. Hai khu giao diện chung một app Vben; quyền được chặn ở middleware Go.
 
 ```mermaid
 flowchart TB
-    subgraph Browser["Trình duyệt · 1 SPA Vue 3 + shadcn-vue (web/)"]
-        UA["Khu độc giả<br/>/ · /books/:id · /me/*<br/>UserLayout"]
-        AA["Khu quản trị<br/>/admin/* (lazy-load)<br/>AdminLayout · meta.permission"]
-        Core["Lõi dùng chung<br/>router guard · Pinia auth + can() · API client · components/ui · types"]
+    subgraph Browser["Trình duyệt · 1 SPA Vben Admin 5 (web/apps/web-antd)"]
+        UA["Khu độc giả<br/>/ · /books/:id · /me<br/>layout reader"]
+        AA["Khu quản trị<br/>/admin/* (lazy-load)<br/>khung Vben · meta.authority"]
+        Core["Lõi dùng chung<br/>router guard · store auth + can() · RequestClient · VbenForm, vxe-table · types"]
         UA --- Core
         AA --- Core
     end
@@ -151,17 +151,17 @@ flowchart TB
     R -- "GORM · SELECT … FOR UPDATE" --> DB
 ```
 
-Khi triển khai, Go nhúng thư mục `web/dist` bằng `embed` và phục vụ SPA cùng origin với API, nên cookie hoạt động mà không cần cấu hình CORS. Khi phát triển, Vite proxy `/api` sang `localhost:8080`.
+Khi triển khai, Go nhúng bản build `web/apps/web-antd/dist` (copy vào `api/web/dist`) bằng `embed` và phục vụ SPA cùng origin với API, nên cookie hoạt động mà không cần cấu hình CORS. Khi phát triển, Vite proxy `/api` sang `localhost:8080`.
 
 | Tầng | Công nghệ | Dùng để |
 | --- | --- | --- |
-| Giao diện | Vue 3 + TypeScript + Vite | SPA, tách chunk theo route |
-| UI kit | shadcn-vue + Tailwind CSS | Component copy vào `components/ui`, sửa được |
-| Bảng dữ liệu | TanStack Table (`@tanstack/vue-table`) | DataTable của shadcn-vue: lọc, sắp xếp, phân trang |
-| Form | vee-validate + zod | Form của shadcn-vue, validate phía client |
-| State | Pinia | Lưu người dùng đăng nhập, vai trò và tập quyền |
-| Router | Vue Router 4 | Hai layout, `meta.permission`, route guard |
-| HTTP client | axios (`withCredentials`) | Gọi API, bắt 401/403 |
+| Giao diện | Vben Admin 5 (Vue 3 + TypeScript + Vite, monorepo pnpm) | Khung quản trị: sidebar, tab, breadcrumb, lọc route theo quyền |
+| UI kit | Ant Design Vue 4 + Tailwind CSS | Component của antd; Tailwind cho bố cục |
+| Bảng dữ liệu | vxe-table qua `useVbenVxeGrid` | Bảng có ô tìm kiếm, phân trang phía server |
+| Form | `useVbenForm` + zod | Form khai báo bằng schema, validate phía client |
+| State | Pinia (store của Vben) | Người dùng đăng nhập, mã quyền, preferences |
+| Router | Vue Router 4 | `meta.authority`, route guard, menu dựng từ route |
+| HTTP client | RequestClient của Vben (axios, `withCredentials`) | Gọi API, bắt 401 |
 | API | Go + Gin | Router, middleware, bind và validate JSON |
 | ORM | GORM + driver Postgres | Truy vấn, transaction, khóa dòng |
 | Migration | golang-migrate | File `.sql` up/down — cũng là script CSDL để nộp; seed vai trò và quyền |
@@ -236,126 +236,90 @@ JOIN permissions p ON p.id = rp.permission_id
 WHERE ur.user_id = $1;
 ```
 
-## 6. Một source Vue cho admin và user
+## 6. Một app Vben cho admin và user
 
-Một project Vite, một `package.json`, một lần build. Hai khu chỉ khác nhau ở layout và `meta.permission` của route; component, API client và kiểu dữ liệu dùng chung. Trang quản trị được lazy-load nên độc giả không tải code `/admin`, nhưng đó chỉ là tối ưu: quyền thật do backend kiểm tra.
+`web/` là monorepo pnpm của Vben Admin 5; code của dự án nằm ở `web/apps/web-antd`, còn `packages/` và `internal/` là lõi Vben. Hai khu dùng chung một app, một lần build: khu quản trị dùng khung của Vben (sidebar, tab, breadcrumb), khu độc giả dùng layout riêng gọn hơn. Trang quản trị được lazy-load nên độc giả không tải code `/admin`, nhưng đó chỉ là tối ưu: quyền thật do backend kiểm tra. Quy ước viết giao diện (Vben trước, rồi Ant Design Vue) ghi ở `CLAUDE.md`.
 
 ```text
 web/
-├── components.json            # cấu hình shadcn-vue
-├── vite.config.ts             # alias @, proxy /api → :8080
-└── src/
-    ├── main.ts
-    ├── App.vue                # chỉ có <RouterView />
-    ├── router/
-    │   ├── index.ts           # createRouter + route guard
-    │   ├── public.routes.ts   # /login, /403, 404
-    │   ├── user.routes.ts     # khu độc giả: /, /books, /me/*
-    │   └── admin.routes.ts    # khu quản trị: /admin/* (lazy)
-    ├── layouts/
-    │   ├── UserLayout.vue     # header + ô tìm sách + footer
-    │   ├── AdminLayout.vue    # Sidebar (lọc theo quyền) + topbar + breadcrumb
-    │   └── AuthLayout.vue     # khung trang đăng nhập
-    ├── pages/
-    │   ├── auth/LoginPage.vue
-    │   ├── user/              # HomePage, BookDetailPage, MyCardPage, MyLoansPage, MyFinesPage
-    │   └── admin/             # DashboardPage, books/, readers/, loans/, payments/, reports/, settings/, staff/, roles/
-    ├── components/
-    │   ├── ui/                # sinh bằng `npx shadcn-vue@latest add …`
-    │   └── shared/            # DataTable, BookCard, StatusBadge, ConfirmDialog, PageHeader, Can
-    ├── stores/auth.ts         # Pinia: user, roles, permissions, fetchMe(), can()
-    ├── composables/usePermission.ts   # can(code) cho template
-    ├── api/                   # http.ts (axios) + books.ts, readers.ts, loans.ts, roles.ts, …
-    ├── types/                 # Permission, Book, Reader, Loan… khớp DTO của Go
-    └── lib/utils.ts           # cn() của shadcn
+├── package.json, pnpm-workspace.yaml   # monorepo Vben (pnpm, turbo)
+├── packages/, internal/                # lõi Vben: layout, form, vxe-table, i18n, preferences
+└── apps/web-antd/
+    ├── vite.config.ts                  # proxy /api → :8080
+    ├── .env.*                          # tên app, /api/v1, router history
+    └── src/
+        ├── preferences.ts              # theme Bìa vải, tiếng Việt, accessMode frontend
+        ├── router/
+        │   ├── routes/core.ts          # khung quản trị Root (/admin), /auth/login, /403, 404
+        │   ├── routes/static.ts        # khu độc giả /, /books/:id, /me; /doi-mat-khau
+        │   ├── routes/modules/admin.ts # trang quản trị, meta.authority = mã quyền
+        │   ├── access.ts               # lọc route theo quyền, dựng menu
+        │   └── guard.ts                # đăng nhập, mật khẩu tạm, admin:access, meta.authority
+        ├── layouts/                    # basic (khung Vben), reader, auth
+        ├── store/auth.ts               # đăng nhập bằng cookie, nạp /auth/me, can()
+        ├── api/                        # request.ts (RequestClient) + auth.ts, library.ts
+        ├── views/                      # reader/, admin/, _core/ (đăng nhập, đổi mật khẩu, 403, 404)
+        ├── components/                 # book-cover, brand-mark
+        ├── types/                      # Permission, Book, Reader, Loan… khớp DTO của Go
+        └── utils/                      # format.ts, antd-layer.ts
 ```
 
-Store giữ tập quyền lấy từ `/auth/me`:
+Phiên đăng nhập là cookie httpOnly do Go đặt. Store chỉ giữ cờ "đã đăng nhập" (`accessToken` của Vben) và nạp tài khoản cùng mã quyền từ `/auth/me`:
 
 ```ts
-// src/stores/auth.ts
-export const useAuthStore = defineStore('auth', {
-  state: () => ({ user: null as User | null, permissions: new Set<Permission>(), loaded: false }),
-  actions: {
-    async fetchMe() {
-      try {
-        const { data } = await http.get<MeResponse>('/auth/me') // { user, roles, permissions }
-        this.user = data.user
-        this.permissions = new Set(data.permissions)
-      } catch {
-        this.user = null
-        this.permissions = new Set()
-      }
-      this.loaded = true
-    },
-    can(code: Permission) {
-      return this.permissions.has(code)
-    },
-  },
-})
-```
-
-Mỗi route khai báo đúng một mã quyền; route cha `/admin` cần `admin:access`, route con cần thêm quyền riêng:
-
-```ts
-// src/router/admin.routes.ts
-import type { RouteRecordRaw } from 'vue-router'
-
-export const adminRoutes: RouteRecordRaw[] = [{
-  path: '/admin',
-  component: () => import('@/layouts/AdminLayout.vue'),
-  meta: { permission: 'admin:access' },
-  children: [
-    { path: '', name: 'admin.dashboard', component: () => import('@/pages/admin/DashboardPage.vue') },
-    { path: 'readers/new', name: 'admin.readers.new', meta: { permission: 'reader:create' },
-      component: () => import('@/pages/admin/readers/CreateCardPage.vue') },
-    { path: 'loans/borrow', name: 'admin.borrow', meta: { permission: 'loan:create' },
-      component: () => import('@/pages/admin/loans/BorrowPage.vue') },
-    { path: 'loans/return', name: 'admin.return', meta: { permission: 'loan:return' },
-      component: () => import('@/pages/admin/loans/ReturnPage.vue') },
-    { path: 'settings', name: 'admin.settings', meta: { permission: 'setting:read' },
-      component: () => import('@/pages/admin/settings/SettingsPage.vue') },
-    { path: 'roles', name: 'admin.roles', meta: { permission: 'role:manage' },
-      component: () => import('@/pages/admin/roles/RolesPage.vue') },
-  ],
-}]
-```
-
-Route guard kiểm tra đăng nhập rồi kiểm tra quyền ở mọi cấp route khớp:
-
-```ts
-// src/types/router.d.ts
-import 'vue-router'
-import type { Permission } from './auth' // 'self:read' | 'admin:access' | 'loan:create' | … khớp perm.go
-
-declare module 'vue-router' {
-  interface RouteMeta { permission?: Permission; requiresAuth?: boolean }
+// apps/web-antd/src/store/auth.ts (rút gọn)
+async function fetchUserInfo() {
+  const me = await getMeApi() // { user, roles, permissions }
+  userStore.setUserInfo({
+    realName: me.user.full_name,
+    username: me.user.email,
+    roles: me.roles,
+    homePath: me.permissions.includes('admin:access') ? '/admin/dashboard' : '/',
+    mustChangePassword: me.user.must_change_password,
+    // …
+  })
+  accessStore.setAccessCodes(me.permissions)
 }
-
-// src/router/index.ts
-router.beforeEach(async (to) => {
-  const auth = useAuthStore()
-  if (!auth.loaded) await auth.fetchMe() // GET /api/v1/auth/me; 401 → user = null
-
-  const needsLogin = to.matched.some(r => r.meta.requiresAuth || r.meta.permission)
-  if (needsLogin && !auth.user) return { name: 'login', query: { redirect: to.fullPath } }
-
-  const allowed = to.matched.every(r => !r.meta.permission || auth.can(r.meta.permission))
-  if (!allowed) return { name: 'forbidden' }
-})
 ```
+
+Trang quản trị khai báo mã quyền bằng `meta.authority`. Ở chế độ `frontend`, Vben chỉ gắn vào router và menu những route mà tập mã quyền của tài khoản có chứa; nhóm menu mang hợp mã quyền của trang con để nhóm ẩn khi không còn trang nào:
+
+```ts
+// apps/web-antd/src/router/routes/modules/admin.ts (rút gọn)
+{
+  path: '/admin/circulation',
+  name: 'AdminCirculation',
+  meta: { title: 'Lưu thông', authority: ['loan:create', 'loan:return', 'fine:collect'] },
+  children: [
+    {
+      path: '/admin/loans/borrow',
+      name: 'AdminBorrow',
+      meta: { title: 'Cho mượn sách', authority: ['loan:create'] },
+      component: () => import('#/views/admin/borrow.vue'),
+    },
+    // …
+  ],
+}
+```
+
+Guard (`router/guard.ts`) kiểm tra theo thứ tự:
+
+1. Chưa đăng nhập: chỉ vào được trang có `meta.ignoreAccess` (tra cứu, chi tiết sách); trang khác chuyển về `/auth/login?redirect=…`.
+2. Lần đầu sau đăng nhập hoặc tải lại trang: gọi `/auth/me`, lọc route quản trị theo mã quyền (truyền mã quyền vào chỗ "roles" của Vben), dựng menu.
+3. Tài khoản còn mật khẩu tạm: chuyển tới `/doi-mat-khau`.
+4. `/admin/*` cần `admin:access`; route có `meta.authority` cần ít nhất một mã trong đó; thiếu thì về `/403`.
 
 Quy tắc dùng chung giữa hai khu:
 
-- **Sau đăng nhập:** đi tới `redirect` nếu có; nếu không, có `admin:access` → `/admin`, còn lại → `/`.
-- **Sidebar quản trị:** một mảng mục menu, mỗi mục có `permission`, lọc bằng `auth.can`. Tài khoản `cashier` ở ví dụ trên chỉ thấy Dashboard và Thu tiền phạt.
-- **Nút và trường trong trang:** `v-if="can('setting:update')"` cho nút Lưu ở trang Quy định — thủ thư xem được quy định nhưng không có nút Lưu. Component `<Can code="…">` bọc phần giao diện cần quyền.
-- **`api/http.ts`:** axios với `baseURL: '/api/v1'`, `withCredentials: true`. Gặp 401 thì xóa user và về `/login`; 403 thì gọi lại `fetchMe()` (quyền có thể vừa bị thu hồi) rồi về `/403`; 422 hiện toast Sonner với `error.message` từ server.
-- **Component shadcn-vue cần thêm:** Button, Input, Form, Select, Combobox, Checkbox, Table, Dialog, AlertDialog, Badge, Card, Tabs, Sidebar, Sonner, Calendar, Popover, Pagination, DropdownMenu.
+- **Sau đăng nhập:** đi tới `redirect` nếu có; nếu không, có `admin:access` → `/admin/dashboard`, còn lại → `/`.
+- **Menu quản trị:** Vben dựng từ route đã lọc. Tài khoản `cashier` ở ví dụ trên chỉ thấy Tổng quan và Thu tiền phạt.
+- **Nút và trường trong trang:** `v-if="authStore.can('setting:update')"` cho nút Lưu ở trang Quy định — thủ thư xem được quy định nhưng không có nút Lưu.
+- **`api/request.ts`:** RequestClient của Vben với `baseURL: '/api/v1'`, `withCredentials: true`. Gặp 401 (trừ lúc đăng nhập) thì xóa phiên phía trình duyệt và về trang đăng nhập; lỗi khác hiện `message.error` với `error.message` từ server, trừ lời gọi `silent` (trang tự hiện lỗi tại chỗ).
+- **Tiếng Việt:** chữ của trang viết thẳng trong component; chữ của khung Vben dịch ở `packages/locales/src/langs/vi-VN`.
 
 ## 7. Backend Go
 
-API chia nhóm theo trạng thái đăng nhập (công khai, đã đăng nhập), còn từng route trong `/me` và `/admin` gắn mã quyền riêng. Repo là monorepo gồm `api/` (Go), `web/` (Vue) và `docker-compose.yml`.
+API chia nhóm theo trạng thái đăng nhập (công khai, đã đăng nhập), còn từng route trong `/me` và `/admin` gắn mã quyền riêng. Repo gồm `api/` (Go), `web/` (monorepo Vben) và `docker-compose.yml`.
 
 ```text
 api/
@@ -727,22 +691,22 @@ flowchart LR
     class Readers,Borrow,Return main
 ```
 
-| Màn hình | Route | Quyền cần | Component shadcn-vue chính |
+| Màn hình | Route | Quyền cần | Component chính (Vben / Ant Design Vue) |
 | --- | --- | --- | --- |
-| Trang chủ · Tra cứu | `/`, `/books?q=` | Công khai | Input tìm kiếm, Select thể loại, Card sách, Pagination |
-| Chi tiết sách | `/books/:id` | Công khai | Card, Badge "còn n cuốn" |
-| Tài khoản của tôi | `/me/card`, `/me/loans`, `/me/fines` | `self:read` | Tabs, Table, Badge quá hạn, Button Gia hạn (`self:renew`) |
-| Đăng nhập | `/login` | Công khai | Form, Input, Button |
-| Dashboard | `/admin` | `admin:access` | Card số liệu: đang mượn, quá hạn, tổng nợ phạt |
-| Quản lý sách | `/admin/books`, `/admin/books/:id` | `book:manage` | DataTable, Dialog form đầu sách, form thêm cuốn |
-| Độc giả · Lập thẻ | `/admin/readers`, `/admin/readers/new` | `reader:read`, `reader:create` | DataTable, Form, Calendar |
-| Cho mượn sách | `/admin/loans/borrow` | `loan:create` | Combobox, Table, AlertDialog |
-| Nhận trả sách | `/admin/loans/return` | `loan:return` | Input mã vạch, Table, Select tình trạng |
-| Thu tiền phạt | `/admin/payments` | `fine:collect` | Combobox độc giả, Input số tiền |
-| Báo cáo | `/admin/reports` | `report:view` | Tabs, Table, chọn khoảng ngày |
-| Quy định | `/admin/settings` | `setting:read` (nút Lưu cần `setting:update`) | Form số |
-| Nhân viên | `/admin/staff` | `user:manage` (cột Vai trò cần `role:manage`) | DataTable, Dialog, Checkbox chọn vai trò |
-| Vai trò & quyền | `/admin/roles` | `role:manage` | Danh sách vai trò, ma trận Checkbox theo module, AlertDialog |
+| Trang chủ · Tra cứu | `/`, `/?q=&category_id=` | Công khai | InputSearch, chip thể loại (CheckableTag), bìa sách tự sinh, Pagination |
+| Chi tiết sách | `/books/:id` | Công khai | Bìa sách, Card còn/hết sách, Descriptions, nút Đặt giữ (`self:reserve`) |
+| Tài khoản của tôi | `/me` | `self:read` | Statistic, Tabs, Table, nút Gia hạn (`self:renew`), Popconfirm hủy đặt giữ |
+| Đăng nhập | `/auth/login` | Công khai | AuthenticationLogin của Vben |
+| Tổng quan | `/admin/dashboard` | `admin:access` | WorkbenchHeader, Statistic, WorkbenchQuickNav |
+| Quản lý sách | `/admin/books` | `book:manage` | VbenVxeGrid, VbenModal + VbenForm đầu sách, modal cuốn sách |
+| Độc giả · Lập thẻ | `/admin/readers`, `/admin/readers/new` | `reader:read`, `reader:create` | VbenVxeGrid, Popconfirm, VbenForm, DatePicker |
+| Cho mượn sách | `/admin/loans/borrow` | `loan:create` | InputSearch, Descriptions, Alert, Table |
+| Nhận trả sách | `/admin/loans/return` | `loan:return` | InputSearch mã vạch, Table, Select tình trạng, InputNumber |
+| Thu tiền phạt | `/admin/payments` | `fine:collect` | InputSearch số thẻ, Descriptions, InputNumber số tiền, VbenVxeGrid phiếu thu |
+| Báo cáo | `/admin/reports` | `report:view` | Tabs, Table, RangePicker |
+| Quy định | `/admin/settings` | `setting:read` (nút Lưu cần `setting:update`) | VbenForm (InputNumber) |
+| Nhân viên | `/admin/staff` | `user:manage` (cột Vai trò cần `role:manage`) | VbenVxeGrid, VbenModal + VbenForm, Checkbox chọn vai trò, Popconfirm |
+| Vai trò & quyền | `/admin/roles` | `role:manage` | List vai trò, VbenForm, ma trận Checkbox theo module, Popconfirm |
 
 ### 9.1. Màn hình Lập thẻ độc giả (`/admin/readers/new`)
 
@@ -804,7 +768,7 @@ Mượn và trả đều chạy trọn trong một transaction: hoặc ghi đủ
 ```mermaid
 sequenceDiagram
     actor TT as Thủ thư
-    participant UI as BorrowPage (Vue)
+    participant UI as borrow.vue (Vben)
     participant API as Gin router
     participant SV as LoanService
     participant DB as PostgreSQL

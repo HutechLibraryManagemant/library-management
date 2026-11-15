@@ -1,5 +1,6 @@
 **/node_modules
-web/dist
+web/apps/web-antd/dist
+web/.turbo
 api/bin
 .env
 .git

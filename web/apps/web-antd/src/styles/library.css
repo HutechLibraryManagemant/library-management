@@ -1,0 +1,25 @@
+/*
+ * Theme "Bìa vải" trên nền Vben.
+ * Be Vietnam Pro: giao diện (vẽ riêng cho dấu tiếng Việt).
+ * Literata: tên sách và tiêu đề trang (serif đọc sách).
+ */
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Literata:opsz,wght@7..72,400..700&display=swap');
+
+:root {
+  --font-family: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  /* utility font-serif của Tailwind đọc biến này: tiêu đề trang, tên sách */
+  --font-serif: 'Literata', ui-serif, Georgia, serif;
+
+  /* Bìa vải cho bìa sách tự sinh (màu theo thể loại), nhũ đồng, giấy */
+  --cloth-1: #1e5b45;
+  --cloth-2: #7a2e3a;
+  --cloth-3: #233f66;
+  --cloth-4: #8c6420;
+  --cloth-5: #503363;
+  --cloth-6: #1f5e66;
+  --cloth-7: #424c57;
+  --cloth-8: #5e6b2e;
+  --foil: #d8b36a;
+  --paper: #e9e3d3;
+  --cover-ink: #f3eee2;
+}
