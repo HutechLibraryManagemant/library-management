@@ -46,6 +46,20 @@ Vào http://localhost:5173 và đăng nhập bằng `ADMIN_EMAIL` / `ADMIN_PASSW
 
 Các lệnh khác: `make test` (test Go, gồm test tích hợp trên database `library_test` do `make db` tạo, và test giao diện), `make build` (một file `api/bin/server` chứa cả giao diện), `make docker` (chạy toàn bộ bằng Docker Compose ở http://localhost:8080).
 
+## Triển khai lên server
+
+Server chỉ cần Docker và Docker Compose. Giao diện và API chạy chung một container, cùng một cổng; PostgreSQL chạy ở container riêng, không mở cổng ra ngoài.
+
+1. Chép mã nguồn lên server (không kèm `node_modules`, `.git`, `.env`), ví dụ vào `/opt/library`.
+2. Tạo file `/opt/library/.env` (quyền 600) với các biến ghi ở đầu [docker-compose.prod.yml](docker-compose.prod.yml): `POSTGRES_PASSWORD`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `APP_PORT`. Mật khẩu và khóa sinh bằng `openssl rand -hex 32`.
+3. Build và chạy:
+
+```bash
+cd /opt/library && docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Cập nhật bản mới: chép lại mã nguồn rồi chạy lại lệnh trên; dữ liệu nằm trong volume `db-data` nên không mất. Xem log: `docker compose -f docker-compose.prod.yml logs -f app`.
+
 ## Cấu trúc
 
 ```text
