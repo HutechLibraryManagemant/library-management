@@ -214,7 +214,8 @@ Ví dụ vai trò tự tạo: `cashier` (thu ngân) chỉ có `admin:access`, `r
 - **Quyền hiệu lực** của tài khoản = hợp quyền của mọi vai trò được gán (QĐ7). Một người vừa là thủ thư vừa là độc giả thì gán cả hai vai trò.
 - **Vai trò hệ thống** (`is_system = true`): `admin`, `librarian`, `reader` không xóa được. Quyền của `librarian` và `reader` sửa được; quyền của `admin` bị khóa, luôn đủ mọi quyền — tránh tự khóa mình ra ngoài.
 - **Admin cuối cùng:** không cho gỡ vai trò `admin` hoặc khóa tài khoản nếu đó là tài khoản `admin` đang hoạt động cuối cùng → `LAST_ADMIN`.
-- **Không sửa tài khoản quyền cao hơn mình:** đổi tên, khóa/mở, đặt lại mật khẩu nhân viên chỉ làm được khi mọi quyền của tài khoản đó mình cũng có → `STAFF_OUTRANKS`. Đặt lại mật khẩu trả mật khẩu tạm cho người thao tác, nên thiếu quy tắc này thì người chỉ có `user:manage` chiếm được tài khoản admin.
+- **Không tạo/sửa tài khoản quyền cao hơn mình:** tạo nhân viên (kể cả với vai trò mặc định `librarian`), đổi tên, khóa/mở, đặt lại mật khẩu, gán vai trò chỉ làm được khi mọi quyền của tài khoản đó (và của các vai trò sẽ gán) mình cũng có → `STAFF_OUTRANKS`. Tạo tài khoản và đặt lại mật khẩu đều trả mật khẩu tạm cho người thao tác, nên thiếu quy tắc này thì người chỉ có `user:manage` chiếm được tài khoản admin hoặc tự tạo tài khoản thủ thư để dùng.
+- **Không cấp quyền mình không có:** tạo/sửa vai trò chỉ được chọn quyền mình đang có, và không sửa được vai trò đang có quyền mình không có → `ROLE_OUTRANKS`. Nhờ vậy `role:manage` không tự nâng mình thành admin (thêm quyền vào một vai trò rồi gán cho mình).
 - **Xóa vai trò** chỉ khi không còn tài khoản nào giữ vai trò đó → `ROLE_IN_USE`.
 - **Quyền mới:** migration nào thêm mã quyền cũng đồng thời gán quyền đó cho `admin`.
 - **RBAC không thay kiểm tra sở hữu:** các API `/me/*` luôn lọc theo user id lấy từ token; có `self:read` cũng chỉ đọc được dữ liệu của chính mình.
@@ -898,7 +899,8 @@ Trọng tâm kiểm thử là `LoanService` và phân quyền, vì đó là nơi
 | TC21 | RBAC | Độc giả A gọi `/me/loans` | Chỉ thấy phiếu của A, không thấy của độc giả khác |
 | TC22 | Đặt giữ | B đặt giữ sách A đang mượn, A trả | Cuốn chuyển `reserved` giữ cho B; C mượn bị `COPY_RESERVED`; B mượn được |
 | TC23 | Đặt giữ | B không đến lấy quá 3 ngày | Lượt của B `expired`, cuốn giữ cho người chờ kế tiếp |
-| TC24 | RBAC | Vai trò chỉ có `user:manage` đặt lại mật khẩu tài khoản admin | 422 `STAFF_OUTRANKS` |
+| TC24 | RBAC | Vai trò chỉ có `user:manage` đặt lại mật khẩu tài khoản admin, hoặc tạo nhân viên thủ thư | 422 `STAFF_OUTRANKS` |
+| TC25 | RBAC | Vai trò chỉ có `role:manage` tự gán vai trò `admin`, hoặc thêm `loan:create` vào vai trò của mình | 422 `STAFF_OUTRANKS` / `ROLE_OUTRANKS` |
 
 Các test case trên được viết thành test tích hợp trong `api/internal/service/integration_test.go`, chạy trên database `library_test` (`make test`).
 

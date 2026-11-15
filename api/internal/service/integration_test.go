@@ -514,10 +514,10 @@ func TestStaffAndRoles(t *testing.T) {
 	wantCode(t, err, "SELF_LOCK")
 	var libRole int64
 	must(t, testDB.Raw("SELECT id FROM roles WHERE code = 'librarian'").Scan(&libRole).Error)
-	_, err = f.staff.AssignRoles(f.ctx, admin.ID, []int64{libRole})
+	_, err = f.staff.AssignRoles(f.ctx, admin.ID, admin.ID, []int64{libRole})
 	wantCode(t, err, "LAST_ADMIN") // TC20
 
-	created, err := f.staff.Create(f.ctx, StaffInput{Email: "nv@test.local", FullName: "Nhân viên"})
+	created, err := f.staff.Create(f.ctx, admin.ID, StaffInput{Email: "nv@test.local", FullName: "Nhân viên"})
 	must(t, err)
 	if len(created.Staff.Roles) != 1 || created.Staff.Roles[0] != "librarian" {
 		t.Fatalf("vai trò mặc định = %v", created.Staff.Roles)
@@ -526,18 +526,18 @@ func TestStaffAndRoles(t *testing.T) {
 	var adminRole, readerRole int64
 	must(t, testDB.Raw("SELECT id FROM roles WHERE code = 'admin'").Scan(&adminRole).Error)
 	must(t, testDB.Raw("SELECT id FROM roles WHERE code = 'reader'").Scan(&readerRole).Error)
-	_, err = f.staff.AssignRoles(f.ctx, created.Staff.ID, []int64{readerRole})
+	_, err = f.staff.AssignRoles(f.ctx, admin.ID, created.Staff.ID, []int64{readerRole})
 	wantCode(t, err, "INVALID_ROLE")
 
-	_, err = f.roles.Save(f.ctx, adminRole, RoleInput{Name: "Admin", Permissions: []string{"report:view"}})
+	_, err = f.roles.Save(f.ctx, admin.ID, adminRole, RoleInput{Name: "Admin", Permissions: []string{"report:view"}})
 	wantCode(t, err, "SYSTEM_ROLE_LOCKED") // TC19
 	wantCode(t, f.roles.Delete(f.ctx, libRole), "SYSTEM_ROLE_LOCKED")
 
 	// TC17: vai trò thu ngân chỉ có quyền thu phạt
-	cashier, err := f.roles.Save(f.ctx, 0, RoleInput{Code: "cashier", Name: "Thu ngân",
+	cashier, err := f.roles.Save(f.ctx, admin.ID, 0, RoleInput{Code: "cashier", Name: "Thu ngân",
 		Permissions: []string{"admin:access", "reader:read", "fine:collect"}})
 	must(t, err)
-	_, err = f.staff.AssignRoles(f.ctx, created.Staff.ID, []int64{cashier.ID})
+	_, err = f.staff.AssignRoles(f.ctx, admin.ID, created.Staff.ID, []int64{cashier.ID})
 	must(t, err)
 	set, err := f.perms.ForUser(f.ctx, created.Staff.ID)
 	must(t, err)
@@ -550,7 +550,7 @@ func TestStaffAndRoles(t *testing.T) {
 	wantCode(t, f.roles.Delete(f.ctx, cashier.ID), "ROLE_IN_USE")
 
 	// TC18: thu hồi quyền có hiệu lực ngay (cache bị xóa)
-	_, err = f.roles.Save(f.ctx, cashier.ID, RoleInput{Name: "Thu ngân", Permissions: []string{"admin:access"}})
+	_, err = f.roles.Save(f.ctx, admin.ID, cashier.ID, RoleInput{Name: "Thu ngân", Permissions: []string{"admin:access"}})
 	must(t, err)
 	set, err = f.perms.ForUser(f.ctx, created.Staff.ID)
 	must(t, err)
@@ -559,12 +559,15 @@ func TestStaffAndRoles(t *testing.T) {
 	}
 
 	// Người chỉ có user:manage không được đặt lại mật khẩu/khóa tài khoản quyền cao hơn mình
-	hr, err := f.roles.Save(f.ctx, 0, RoleInput{Code: "hr", Name: "Nhân sự",
+	hr, err := f.roles.Save(f.ctx, admin.ID, 0, RoleInput{Code: "hr", Name: "Nhân sự",
 		Permissions: []string{"admin:access", "user:manage"}})
 	must(t, err)
-	hrUser, err := f.staff.Create(f.ctx, StaffInput{Email: "hr@test.local", FullName: "Nhân sự", RoleIDs: []int64{hr.ID}})
+	hrUser, err := f.staff.Create(f.ctx, admin.ID, StaffInput{Email: "hr@test.local", FullName: "Nhân sự", RoleIDs: []int64{hr.ID}})
 	must(t, err)
 	_, err = f.staff.Update(f.ctx, hrUser.Staff.ID, admin.ID, StaffUpdate{ResetPassword: true})
+	wantCode(t, err, "STAFF_OUTRANKS")
+	// hr cũng không tạo được thủ thư (vai trò mặc định) rồi đăng nhập bằng mật khẩu tạm
+	_, err = f.staff.Create(f.ctx, hrUser.Staff.ID, StaffInput{Email: "tt2@test.local", FullName: "Thủ thư 2"})
 	wantCode(t, err, "STAFF_OUTRANKS")
 	_, err = f.staff.Update(f.ctx, hrUser.Staff.ID, admin.ID, StaffUpdate{IsActive: new(bool)})
 	wantCode(t, err, "STAFF_OUTRANKS")
@@ -573,6 +576,22 @@ func TestStaffAndRoles(t *testing.T) {
 	if reset.TempPassword == "" {
 		t.Fatal("đặt lại mật khẩu phải trả mật khẩu tạm")
 	}
+
+	// role:manage không cấp được quyền mình không có, kể cả cho chính mình
+	rm, err := f.roles.Save(f.ctx, admin.ID, 0, RoleInput{Code: "role_mgr", Name: "Quản lý vai trò",
+		Permissions: []string{"admin:access", "role:manage"}})
+	must(t, err)
+	rmUser, err := f.staff.Create(f.ctx, admin.ID, StaffInput{Email: "rm@test.local", FullName: "QL vai trò", RoleIDs: []int64{rm.ID}})
+	must(t, err)
+	_, err = f.staff.AssignRoles(f.ctx, rmUser.Staff.ID, rmUser.Staff.ID, []int64{rm.ID, adminRole})
+	wantCode(t, err, "STAFF_OUTRANKS")
+	_, err = f.roles.Save(f.ctx, rmUser.Staff.ID, rm.ID, RoleInput{Name: "QL vai trò",
+		Permissions: []string{"admin:access", "role:manage", "loan:create"}})
+	wantCode(t, err, "ROLE_OUTRANKS")
+	_, err = f.roles.Save(f.ctx, rmUser.Staff.ID, libRole, RoleInput{Name: "Thủ thư", Permissions: []string{"admin:access"}})
+	wantCode(t, err, "ROLE_OUTRANKS") // librarian đang có quyền mà role_mgr không có
+	_, err = f.staff.AssignRoles(f.ctx, rmUser.Staff.ID, created.Staff.ID, []int64{cashier.ID})
+	must(t, err) // thu ngân chỉ còn admin:access, nằm trong quyền của role_mgr
 
 	locked := false
 	_, err = f.staff.Update(f.ctx, admin.ID, created.Staff.ID, StaffUpdate{IsActive: &locked})

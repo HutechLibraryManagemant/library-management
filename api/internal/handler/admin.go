@@ -101,7 +101,7 @@ func (h *Handler) CreateStaff(c *gin.Context) {
 		httpx.Abort(c, domain.Forbidden(perm.RoleManage))
 		return
 	}
-	res, err := h.Staff.Create(c.Request.Context(), in)
+	res, err := h.Staff.Create(c.Request.Context(), userID(c), in)
 	reply(c, res, err, http.StatusCreated)
 }
 
@@ -125,7 +125,7 @@ func (h *Handler) AssignRoles(c *gin.Context) {
 	if !ok || !bind(c, &req) {
 		return
 	}
-	res, err := h.Staff.AssignRoles(c.Request.Context(), id, req.RoleIDs)
+	res, err := h.Staff.AssignRoles(c.Request.Context(), userID(c), id, req.RoleIDs)
 	reply(c, res, err)
 }
 
@@ -146,7 +146,7 @@ func (h *Handler) CreateRole(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
-	res, err := h.Roles.Save(c.Request.Context(), 0, in)
+	res, err := h.Roles.Save(c.Request.Context(), userID(c), 0, in)
 	reply(c, res, err, http.StatusCreated)
 }
 
@@ -156,7 +156,7 @@ func (h *Handler) UpdateRole(c *gin.Context) {
 	if !ok || !bind(c, &in) {
 		return
 	}
-	res, err := h.Roles.Save(c.Request.Context(), id, in)
+	res, err := h.Roles.Save(c.Request.Context(), userID(c), id, in)
 	reply(c, res, err)
 }
 

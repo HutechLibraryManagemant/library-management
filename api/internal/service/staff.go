@@ -92,7 +92,8 @@ type CreatedStaff struct {
 
 // Create tạo tài khoản nhân viên với mật khẩu tạm. Không truyền role_ids thì
 // gán vai trò librarian; truyền role_ids cần quyền role:manage (handler kiểm).
-func (s *StaffService) Create(ctx context.Context, in StaffInput) (*CreatedStaff, error) {
+// Người tạo (actorID) phải có đủ quyền của các vai trò được gán (STAFF_OUTRANKS).
+func (s *StaffService) Create(ctx context.Context, actorID int64, in StaffInput) (*CreatedStaff, error) {
 	name := strings.TrimSpace(in.FullName)
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	if name == "" {
@@ -115,6 +116,9 @@ func (s *StaffService) Create(ctx context.Context, in StaffInput) (*CreatedStaff
 			}
 		}
 		if err := checkStaffRoles(tx, roleIDs); err != nil {
+			return err
+		}
+		if err := ensureCoversRoles(tx, actorID, roleIDs); err != nil {
 			return err
 		}
 		if err := tx.Raw(`INSERT INTO users (email, password_hash, full_name, must_change_password)
@@ -206,7 +210,8 @@ func (s *StaffService) Update(ctx context.Context, actorID, id int64, in StaffUp
 }
 
 // AssignRoles thay toàn bộ vai trò của một nhân viên (YC15); giữ ít nhất 1 admin (QĐ7).
-func (s *StaffService) AssignRoles(ctx context.Context, id int64, roleIDs []int64) (*StaffRow, error) {
+// Người gán (actorID) phải có đủ quyền của tài khoản đích và của các vai trò mới.
+func (s *StaffService) AssignRoles(ctx context.Context, actorID, id int64, roleIDs []int64) (*StaffRow, error) {
 	var row *StaffRow
 	err := s.inTx(ctx, func(tx *gorm.DB) error {
 		target, err := s.get(tx, id)
@@ -218,6 +223,12 @@ func (s *StaffService) AssignRoles(ctx context.Context, id int64, roleIDs []int6
 			return domain.BadRequest("Nhân viên phải có ít nhất một vai trò")
 		}
 		if err := checkStaffRoles(tx, ids); err != nil {
+			return err
+		}
+		if err := ensureNotOutranked(tx, actorID, id); err != nil {
+			return err
+		}
+		if err := ensureCoversRoles(tx, actorID, ids); err != nil {
 			return err
 		}
 		var keepsAdmin bool
@@ -279,22 +290,59 @@ func setRoles(tx *gorm.DB, userID int64, roleIDs []int64) error {
 // Đặt lại mật khẩu trả mật khẩu tạm cho người thao tác, nên nếu không chặn, người chỉ có
 // user:manage sẽ chiếm được tài khoản admin (hoặc bất kỳ tài khoản quyền cao hơn).
 func ensureNotOutranked(tx *gorm.DB, actorID, targetID int64) error {
-	var outranks bool
-	if err := tx.Raw(`SELECT EXISTS (
-		SELECT rp.permission_id FROM user_roles ur
-		JOIN role_permissions rp ON rp.role_id = ur.role_id
-		JOIN permissions p ON p.id = rp.permission_id
-		WHERE ur.user_id = ? AND p.code NOT LIKE 'self:%'
+	var roleIDs []int64
+	if err := tx.Raw("SELECT role_id FROM user_roles WHERE user_id = ?", targetID).Scan(&roleIDs).Error; err != nil {
+		return err
+	}
+	return ensureCoversRoles(tx, actorID, roleIDs)
+}
+
+// ensureCoversRoles báo STAFF_OUTRANKS nếu các vai trò roleIDs có quyền (trừ self:*) mà
+// actorID không có. Dùng khi tạo nhân viên (người tạo nhận mật khẩu tạm) và khi gán vai trò.
+func ensureCoversRoles(tx *gorm.DB, actorID int64, roleIDs []int64) error {
+	var permIDs []int64
+	if len(roleIDs) > 0 {
+		if err := tx.Raw("SELECT DISTINCT permission_id FROM role_permissions WHERE role_id IN ?", roleIDs).
+			Scan(&permIDs).Error; err != nil {
+			return err
+		}
+	}
+	lacks, err := actorLacks(tx, actorID, permIDs)
+	if err != nil {
+		return err
+	}
+	if lacks {
+		return domain.Rule("STAFF_OUTRANKS", "Không được tạo hoặc sửa tài khoản có quyền mà bạn không có")
+	}
+	return nil
+}
+
+// ensureGrantable báo ROLE_OUTRANKS nếu permIDs có quyền mà actorID không có. Nếu không chặn,
+// người có role:manage tự thêm quyền bất kỳ vào một vai trò rồi gán vai trò đó cho mình.
+func ensureGrantable(tx *gorm.DB, actorID int64, permIDs []int64) error {
+	lacks, err := actorLacks(tx, actorID, permIDs)
+	if err != nil {
+		return err
+	}
+	if lacks {
+		return domain.Rule("ROLE_OUTRANKS", "Không được cấp hoặc sửa vai trò có quyền mà bạn không có")
+	}
+	return nil
+}
+
+// actorLacks cho biết trong permIDs (trừ self:*) có quyền nào mà actorID không có.
+func actorLacks(tx *gorm.DB, actorID int64, permIDs []int64) (bool, error) {
+	if len(permIDs) == 0 {
+		return false, nil
+	}
+	var lacks bool
+	err := tx.Raw(`SELECT EXISTS (
+		SELECT id FROM permissions WHERE id IN ? AND code NOT LIKE 'self:%'
 		EXCEPT
 		SELECT rp.permission_id FROM user_roles ur
 		JOIN role_permissions rp ON rp.role_id = ur.role_id
-		WHERE ur.user_id = ?)`, targetID, actorID).Scan(&outranks).Error; err != nil {
-		return err
-	}
-	if outranks {
-		return domain.Rule("STAFF_OUTRANKS", "Tài khoản này có quyền mà bạn không có nên bạn không được sửa")
-	}
-	return nil
+		WHERE ur.user_id = ?)`, permIDs, actorID).Scan(&lacks).Error
+	return lacks, err
 }
 
 // ensureAdminRemains báo LAST_ADMIN nếu bỏ tài khoản userID khỏi nhóm admin đang hoạt động
@@ -392,7 +440,8 @@ type RoleInput struct {
 var roleCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,49}$`)
 
 // Save tạo (id = 0) hoặc sửa vai trò kèm tập quyền. Vai trò admin bị khóa (QĐ7).
-func (s *RoleService) Save(ctx context.Context, id int64, in RoleInput) (*RoleRow, error) {
+// Người thao tác (actorID) chỉ cấp được quyền mình có (ROLE_OUTRANKS).
+func (s *RoleService) Save(ctx context.Context, actorID, id int64, in RoleInput) (*RoleRow, error) {
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		return nil, domain.BadRequest("Tên vai trò không được để trống")
@@ -408,6 +457,9 @@ func (s *RoleService) Save(ctx context.Context, id int64, in RoleInput) (*RoleRo
 			if len(permIDs) != len(codes) {
 				return domain.BadRequest("Có mã quyền không tồn tại")
 			}
+		}
+		if err := ensureGrantable(tx, actorID, permIDs); err != nil {
+			return err
 		}
 		if id == 0 {
 			code := strings.TrimSpace(in.Code)
@@ -425,6 +477,14 @@ func (s *RoleService) Save(ctx context.Context, id int64, in RoleInput) (*RoleRo
 			}
 			if cur.Code == domain.RoleAdmin {
 				return domain.Rule("SYSTEM_ROLE_LOCKED", "Vai trò admin luôn có đủ mọi quyền, không sửa được")
+			}
+			var curPerms []int64
+			if err := tx.Raw("SELECT permission_id FROM role_permissions WHERE role_id = ?", id).
+				Scan(&curPerms).Error; err != nil {
+				return err
+			}
+			if err := ensureGrantable(tx, actorID, curPerms); err != nil {
+				return err
 			}
 			if err := tx.Exec("UPDATE roles SET name = ?, description = ? WHERE id = ?",
 				name, trimPtr(in.Description), id).Error; err != nil {
