@@ -80,7 +80,7 @@ Cập nhật bản mới: chép lại mã nguồn rồi chạy lại lệnh buil
 
 Workflow [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) chạy trên self-hosted runner `library-server` đặt ngay trên máy deploy:
 
-- **Push lên nhánh bất kỳ:** test API Go (test tích hợp dùng PostgreSQL tạm trong container) và test giao diện (`vue-tsc`, `vitest`).
+- **Pull request vào `develop`/`main` và push lên hai nhánh này:** test API Go (test tích hợp dùng PostgreSQL tạm trong container) và test giao diện (`vue-tsc`, `vitest`).
 - **Push lên `main`:** test qua thì chép mã sang `/opt/library` (giữ nguyên `.env`, `demo-accounts.txt`), chạy `docker compose -f docker-compose.prod.yml up -d --build --wait`, gọi `/api/v1/health` để kiểm tra.
 
 Runner chạy bằng user `github-runner` (thuộc nhóm `docker`, sở hữu `/opt/library`), cài tại `/home/github-runner/actions-runner`, bật bằng systemd:
@@ -90,6 +90,14 @@ systemctl status actions.runner.HutechLibraryManagemant-library-management.libra
 ```
 
 Cài lại runner trên máy khác: tạo user, tải runner từ [actions/runner](https://github.com/actions/runner/releases), lấy token ở *Settings → Actions → Runners → New self-hosted runner* rồi chạy `./config.sh --url https://github.com/HutechLibraryManagemant/library-management --token <token> --name library-server --labels library-server` và `sudo ./svc.sh install github-runner && sudo ./svc.sh start`.
+
+### Quy trình làm việc với Git
+
+- **Nhánh:** `main` là bản chạy trên server, chỉ nhận pull request phát hành từ `develop`. `develop` là nhánh tích hợp. Mỗi work item Jira làm trên một nhánh riêng tách từ `develop`, đặt tên `SCRUM-<số>-<mô-tả-không-dấu>`, ví dụ `SCRUM-48-chuan-hoa-repository`.
+- **Commit:** theo Conventional Commits, có mã work item: `<loại>(<phạm vi>): SCRUM-<số> <mô tả>`, ví dụ `feat(muon-tra): SCRUM-22 kiểm tra hạn thẻ khi cho mượn`. Loại: `feat`, `fix`, `docs`, `test`, `refactor`, `ci`, `chore`.
+- **Pull request vào `develop`:** tiêu đề bắt đầu bằng mã work item, điền mẫu pull request, có ít nhất một người review (CODEOWNERS tự mời), CI xanh rồi mới **Squash and merge**; nhánh tự xóa sau khi merge.
+- **Phát hành:** mở pull request từ `develop` vào `main`, merge xong CI/CD tự deploy; gắn tag `vX.Y.Z` trên `main` và tạo GitHub Release có ghi chú tự động.
+- **Jira:** kho đã nối với Jira bằng ứng dụng GitHub for Atlassian, nên nhánh, commit, pull request có mã `SCRUM-<số>` hiện ở mục Development của work item.
 
 ## Cấu trúc
 
