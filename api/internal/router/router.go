@@ -66,10 +66,12 @@ func Protected(h *handler.Handler) []Route {
 		{post, "/admin/readers/:id/card/renew", perm.CardManage, h.RenewCard},
 		{patch, "/admin/cards/:id", perm.CardManage, h.SetCardStatus},
 
-		// Mượn, trả, phạt, đặt giữ (YC06, YC07, YC08, YC14)
+		// Mượn, trả, phí mượn, phạt, đặt giữ (YC06, YC07, YC16, YC08, YC14)
 		{get, "/admin/loans/check", perm.LoanCreate, h.CheckCard},
 		{get, "/admin/loans/copy", perm.LoanCreate, h.LookupCopy},
 		{post, "/admin/loans", perm.LoanCreate, h.Borrow},
+		{get, "/admin/borrow-payments/:id", perm.LoanCreate, h.GetBorrowPayment},
+		{post, "/admin/borrow-payments/:id/cancel", perm.LoanCreate, h.CancelBorrowPayment},
 		{get, "/admin/returns/lookup", perm.LoanReturn, h.ReturnLookup},
 		{post, "/admin/returns", perm.LoanReturn, h.Return},
 		{get, "/admin/payments", perm.FineCollect, h.ListPayments},
@@ -106,6 +108,10 @@ func New(jwtSecret string, h *handler.Handler, perms middleware.PermissionLoader
 	v1.GET("/books", h.SearchBooks)
 	v1.GET("/books/:id", h.GetBook)
 	v1.GET("/categories", h.ListNamed("categories"))
+	v1.GET("/library", h.LibraryInfo)
+	// VNPay gọi không kèm phiên đăng nhập; tin cậy nhờ chữ ký (YC16)
+	v1.GET("/payments/vnpay/ipn", h.VNPayIPN)
+	v1.GET("/payments/vnpay/return", h.VNPayReturn)
 
 	authed := v1.Group("", middleware.AuthJWT(jwtSecret, perms))
 	authed.GET("/auth/me", h.AuthMe)

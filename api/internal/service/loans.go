@@ -10,17 +10,22 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/HutechLibraryManagemant/library-management/api/internal/domain"
+	"github.com/HutechLibraryManagemant/library-management/api/internal/vnpay"
 )
 
-// LoanService: cho mượn, nhận trả, sinh phiếu phạt (YC06, YC07, QĐ3, QĐ4).
-type LoanService struct{ Base }
+// LoanService: cho mượn, nhận trả, sinh phiếu phạt, thu phí mượn (YC06, YC07, YC16, QĐ3, QĐ4, QĐ9).
+type LoanService struct {
+	Base
+	VNPay *vnpay.Client // nil khi chưa cấu hình VNPay; khi đó chỉ cho mượn được nếu phí mượn = 0
+}
 
 // ---------- Kiểm tra trước khi cho mượn ----------
 
 type Eligibility struct {
-	Reader   *ReaderRow `json:"reader"`
-	MaxLoans int        `json:"max_loans"`
-	Problems []string   `json:"problems"`
+	Reader    *ReaderRow `json:"reader"`
+	MaxLoans  int        `json:"max_loans"`
+	BorrowFee int        `json:"borrow_fee"`
+	Problems  []string   `json:"problems"`
 }
 
 // CheckCard trả hồ sơ độc giả theo số thẻ và các lý do không được mượn (để báo sớm trên màn hình).
@@ -48,7 +53,10 @@ func (s *LoanService) CheckCard(ctx context.Context, cardNo string) (*Eligibilit
 	if reader.ActiveLoans >= st.MaxLoans {
 		problems = append(problems, fmt.Sprintf("Đã mượn đủ %d cuốn", st.MaxLoans))
 	}
-	return &Eligibility{Reader: reader, MaxLoans: st.MaxLoans, Problems: problems}, nil
+	if st.BorrowFee > 0 && s.VNPay == nil {
+		problems = append(problems, errPaymentNotConfigured.Message)
+	}
+	return &Eligibility{Reader: reader, MaxLoans: st.MaxLoans, BorrowFee: st.BorrowFee, Problems: problems}, nil
 }
 
 type CopyInfo struct {
@@ -88,6 +96,7 @@ func (s *LoanService) LookupCopy(ctx context.Context, barcode string) (*CopyInfo
 type BorrowInput struct {
 	CardNo   string   `json:"card_no" binding:"required"`
 	Barcodes []string `json:"barcodes" binding:"required,min=1"`
+	ClientIP string   `json:"-"` // IP máy quầy, gửi VNPay khi thu phí mượn
 }
 
 type LoanResultItem struct {
@@ -103,11 +112,16 @@ type LoanResult struct {
 	CardNo     string           `json:"card_no"`
 	BorrowedAt time.Time        `json:"borrowed_at"`
 	Items      []LoanResultItem `json:"items"`
+	// Có khi phải thu phí mượn (QĐ9): phiếu mượn chưa lập (loan_id = 0), các cuốn
+	// được giữ chờ độc giả trả qua VNPay; hạn trả trong items là dự kiến.
+	Payment *BorrowPayment `json:"payment,omitempty"`
 }
 
 // Borrow lập phiếu mượn trong một transaction, kiểm lại toàn bộ QĐ3:
 // thẻ còn hạn và không khóa, không có sách quá hạn, không vượt số cuốn tối đa,
 // cuốn sách sẵn sàng (hoặc đang được giữ đúng cho độc giả này - YC14).
+// Có phí mượn (QĐ9) thì chỉ giữ sách và tạo phiếu thanh toán VNPay; phiếu mượn
+// được lập khi VNPay báo đã trả (ConfirmVNPay).
 func (s *LoanService) Borrow(ctx context.Context, in BorrowInput, librarianID int64) (*LoanResult, error) {
 	barcodes := uniqueStrings(in.Barcodes)
 	if len(barcodes) == 0 {
@@ -124,6 +138,12 @@ func (s *LoanService) Borrow(ctx context.Context, in BorrowInput, librarianID in
 		}
 		if err := expireHolds(tx, today, st.HoldDays, now); err != nil {
 			return err
+		}
+		if err := expireBorrowPayments(tx, today, st.HoldDays, now); err != nil {
+			return err
+		}
+		if st.BorrowFee > 0 && s.VNPay == nil {
+			return errPaymentNotConfigured
 		}
 
 		// Khóa dòng thẻ: hai quầy cùng cho một độc giả mượn sẽ chạy lần lượt.
@@ -158,6 +178,11 @@ func (s *LoanService) Borrow(ctx context.Context, in BorrowInput, librarianID in
 			WHERE l.reader_id = ? AND li.returned_at IS NULL`, today, card.ReaderID); err != nil {
 			return err
 		}
+		pending, err := pendingPaymentCopies(tx, card.ReaderID)
+		if err != nil {
+			return err
+		}
+		counts.Active += pending
 		if counts.Overdue > 0 {
 			return domain.Rule("HAS_OVERDUE", fmt.Sprintf("Độc giả đang có %d cuốn quá hạn chưa trả", counts.Overdue))
 		}
@@ -187,31 +212,16 @@ func (s *LoanService) Borrow(ctx context.Context, in BorrowInput, librarianID in
 			}
 		}
 
-		if err := tx.Raw(`INSERT INTO loans (reader_id, librarian_id, borrowed_at) VALUES (?, ?, ?) RETURNING id`,
-			card.ReaderID, librarianID, now).Scan(&result.LoanID).Error; err != nil {
-			return err
-		}
-		due := today.AddDays(st.LoanDays)
+		ordered := make([]CopyInfo, 0, len(barcodes))
 		for _, bc := range barcodes {
-			c := byBarcode[bc]
-			var itemID int64
-			if err := tx.Raw(`INSERT INTO loan_items (loan_id, copy_id, due_date) VALUES (?, ?, ?) RETURNING id`,
-				result.LoanID, c.ID, due).Scan(&itemID).Error; err != nil {
-				return err
-			}
-			if err := tx.Exec("UPDATE book_copies SET status = 'borrowed' WHERE id = ?", c.ID).Error; err != nil {
-				return err
-			}
-			if c.Status == "reserved" {
-				if err := tx.Exec(`UPDATE reservations SET status = 'fulfilled'
-					WHERE copy_id = ? AND status = 'ready'`, c.ID).Error; err != nil {
-					return err
-				}
-			}
-			result.Items = append(result.Items, LoanResultItem{ItemID: itemID, Barcode: bc, Title: c.Title, DueDate: due})
+			ordered = append(ordered, byBarcode[bc])
 		}
 		result.ReaderName, result.CardNo = card.ReaderName, card.CardNo
-		return nil
+		due := today.AddDays(st.LoanDays)
+		if st.BorrowFee > 0 {
+			return s.holdForPayment(tx, result, card.ReaderID, librarianID, ordered, st.BorrowFee, due, in.ClientIP)
+		}
+		return createLoan(tx, result, card.ReaderID, librarianID, ordered, due, now)
 	})
 	if isUniqueViolation(err) {
 		return nil, domain.Rule("COPY_NOT_AVAILABLE", "Có cuốn sách vừa được cho mượn ở quầy khác, thử lại")
@@ -220,6 +230,33 @@ func (s *LoanService) Borrow(ctx context.Context, in BorrowInput, librarianID in
 		return nil, err
 	}
 	return result, nil
+}
+
+// createLoan ghi phiếu mượn và các dòng mượn, chuyển cuốn sang "borrowed",
+// lượt đặt giữ của cuốn "reserved" thành "fulfilled". Điền LoanID, Items vào res.
+func createLoan(tx *gorm.DB, res *LoanResult, readerID, librarianID int64, copies []CopyInfo, due domain.Date, now time.Time) error {
+	if err := tx.Raw(`INSERT INTO loans (reader_id, librarian_id, borrowed_at) VALUES (?, ?, ?) RETURNING id`,
+		readerID, librarianID, now).Scan(&res.LoanID).Error; err != nil {
+		return err
+	}
+	for _, c := range copies {
+		var itemID int64
+		if err := tx.Raw(`INSERT INTO loan_items (loan_id, copy_id, due_date) VALUES (?, ?, ?) RETURNING id`,
+			res.LoanID, c.ID, due).Scan(&itemID).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("UPDATE book_copies SET status = 'borrowed' WHERE id = ?", c.ID).Error; err != nil {
+			return err
+		}
+		if c.Status == "reserved" {
+			if err := tx.Exec(`UPDATE reservations SET status = 'fulfilled'
+				WHERE copy_id = ? AND status = 'ready'`, c.ID).Error; err != nil {
+				return err
+			}
+		}
+		res.Items = append(res.Items, LoanResultItem{ItemID: itemID, Barcode: c.Barcode, Title: c.Title, DueDate: due})
+	}
+	return nil
 }
 
 // ---------- Nhận trả ----------

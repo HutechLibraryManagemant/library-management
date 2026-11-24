@@ -10,7 +10,7 @@ import (
 	"github.com/HutechLibraryManagemant/library-management/api/internal/domain"
 )
 
-// Settings là giá trị hiện hành của QĐ1–QĐ4 và YC14 (bảng settings).
+// Settings là giá trị hiện hành của QĐ1–QĐ4, QĐ9 và YC14 (bảng settings).
 type Settings struct {
 	ReaderMinAge    int
 	ReaderMaxAge    int
@@ -23,13 +23,14 @@ type Settings struct {
 	FinePerDay      int
 	HoldDays        int
 	MaxReservations int
+	BorrowFee       int // QĐ9: phí mượn mỗi cuốn, 0 = không thu
 }
 
 // settingMin là giá trị nhỏ nhất được phép của từng khóa.
 var settingMin = map[string]int{
 	"reader_min_age": 1, "reader_max_age": 1, "card_valid_months": 1, "max_book_age_years": 1,
 	"max_loans": 1, "loan_days": 1, "max_renewals": 0, "renew_days": 1, "fine_per_day": 0,
-	"hold_days": 1, "max_reservations": 0,
+	"hold_days": 1, "max_reservations": 0, "borrow_fee": 0,
 }
 
 func loadSettings(db *gorm.DB) (Settings, error) {
@@ -55,7 +56,7 @@ func loadSettings(db *gorm.DB) (Settings, error) {
 		CardValidMonths: m["card_valid_months"], MaxBookAgeYears: m["max_book_age_years"],
 		MaxLoans: m["max_loans"], LoanDays: m["loan_days"], MaxRenewals: m["max_renewals"],
 		RenewDays: m["renew_days"], FinePerDay: m["fine_per_day"], HoldDays: m["hold_days"],
-		MaxReservations: m["max_reservations"],
+		MaxReservations: m["max_reservations"], BorrowFee: m["borrow_fee"],
 	}, nil
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/HutechLibraryManagemant/library-management/api/internal/repository"
 	"github.com/HutechLibraryManagemant/library-management/api/internal/router"
 	"github.com/HutechLibraryManagemant/library-management/api/internal/service"
+	"github.com/HutechLibraryManagemant/library-management/api/internal/vnpay"
 )
 
 func main() {
@@ -41,11 +42,30 @@ func main() {
 	perms := service.NewPermissionService(users)
 	base := service.NewBase(db)
 
+	loans := &service.LoanService{Base: base}
+	if cfg.VNPayTmnCode != "" && cfg.VNPayHashSecret != "" {
+		loans.VNPay = &vnpay.Client{
+			TmnCode: cfg.VNPayTmnCode, HashSecret: cfg.VNPayHashSecret, PayURL: cfg.VNPayURL,
+			ReturnURL: cfg.PublicURL + "/api/v1/payments/vnpay/return",
+		}
+		log.Printf("VNPay: %s, trả về %s", cfg.VNPayURL, loans.VNPay.ReturnURL)
+	} else {
+		log.Print("VNPay chưa cấu hình (VNPAY_TMN_CODE, VNPAY_HASH_SECRET): chỉ cho mượn được khi phí mượn = 0")
+	}
+	// Trả lại sách đang giữ cho phiếu thanh toán đã quá hạn, kể cả khi quầy đóng màn hình
+	go func() {
+		for range time.Tick(time.Minute) {
+			if err := loans.ExpireBorrowPayments(context.Background()); err != nil {
+				log.Printf("đóng phiếu thanh toán quá hạn: %v", err)
+			}
+		}
+	}()
+
 	h := &handler.Handler{
 		Auth:         service.NewAuthService(users, cfg.JWTSecret, cfg.TokenTTL),
 		Catalog:      &service.CatalogService{Base: base},
 		Readers:      &service.ReaderService{Base: base},
-		Loans:        &service.LoanService{Base: base},
+		Loans:        loans,
 		Fines:        &service.FineService{Base: base},
 		Me:           &service.MeService{Base: base},
 		Reports:      &service.ReportService{Base: base},

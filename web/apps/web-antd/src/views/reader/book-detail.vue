@@ -58,7 +58,7 @@ onMounted(load);
 </script>
 
 <template>
-  <RouterLink :to="{ name: 'Home' }" class="mb-8 inline-flex items-center gap-1.5 text-sm !text-muted-foreground hover:!text-foreground">
+  <RouterLink :to="{ name: 'Search' }" class="mb-8 inline-flex items-center gap-1.5 text-sm !text-muted-foreground hover:!text-foreground">
     <ArrowLeft class="size-4" />
     Về tra cứu
   </RouterLink>
@@ -69,7 +69,7 @@ onMounted(load);
     <BookCover :author="book.authors" :title="book.title" :tone="book.category_id" class="w-44 md:w-full" />
 
     <div class="max-w-2xl min-w-0">
-      <RouterLink :to="{ name: 'Home', query: { category_id: book.category_id } }" class="text-sm font-medium">
+      <RouterLink :to="{ name: 'Search', query: { category_id: book.category_id } }" class="text-sm font-medium">
         {{ book.category_name }}
       </RouterLink>
       <h1 class="mt-2 font-serif text-4xl leading-tight font-semibold tracking-tight text-balance">{{ book.title }}</h1>

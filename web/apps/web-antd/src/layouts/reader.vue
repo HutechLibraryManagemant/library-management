@@ -24,7 +24,8 @@ const authStore = useAuthStore();
 const loggedIn = computed(() => Boolean(accessStore.accessToken && userStore.userInfo));
 
 const navItems = computed<MenuProps['items']>(() => [
-  { key: 'Home', label: 'Tra cứu sách' },
+  { key: 'Home', label: 'Trang chủ' },
+  { key: 'Search', label: 'Tra cứu sách' },
   ...(authStore.can('self:read') ? [{ key: 'MyAccount', label: 'Tài khoản của tôi' }] : []),
 ]);
 const selectedKeys = computed(() => [String(route.name)]);
@@ -84,5 +85,18 @@ async function logout() {
     <main class="mx-auto max-w-6xl px-4 pt-10 pb-16">
       <RouterView />
     </main>
+    <footer class="border-t border-border">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-8 text-sm text-muted-foreground">
+        <span class="flex items-center gap-2 text-foreground">
+          <BrandMark class="size-5" />
+          <span class="font-serif font-semibold">Thư viện</span>
+        </span>
+        <span>Hệ thống quản lý thư viện, đồ án môn Công nghệ phần mềm.</span>
+        <span class="ml-auto flex gap-4">
+          <RouterLink :to="{ name: 'Search' }" class="!text-muted-foreground hover:!text-foreground">Tra cứu sách</RouterLink>
+          <RouterLink v-if="!loggedIn" :to="{ name: 'Login' }" class="!text-muted-foreground hover:!text-foreground">Đăng nhập</RouterLink>
+        </span>
+      </div>
+    </footer>
   </div>
 </template>

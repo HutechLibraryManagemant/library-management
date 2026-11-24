@@ -10,8 +10,14 @@ import (
 
 // SearchBooks: GET /books, /admin/books — ?q=&category_id=&page=&page_size=
 func (h *Handler) SearchBooks(c *gin.Context) {
-	f := service.BookFilter{Q: c.Query("q"), CategoryID: int64(queryInt(c, "category_id"))}
+	f := service.BookFilter{Q: c.Query("q"), CategoryID: int64(queryInt(c, "category_id")), Newest: c.Query("sort") == "new"}
 	res, err := h.Catalog.SearchBooks(c.Request.Context(), f, page(c))
+	reply(c, res, err)
+}
+
+// LibraryInfo: số liệu và quy định mượn cho trang giới thiệu, không cần đăng nhập.
+func (h *Handler) LibraryInfo(c *gin.Context) {
+	res, err := h.Catalog.LibraryInfo(c.Request.Context())
 	reply(c, res, err)
 }
 

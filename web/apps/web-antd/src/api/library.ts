@@ -2,6 +2,7 @@ import type {
   BookDetail,
   BookInput,
   BookSummary,
+  BorrowPayment,
   CategoryLoanRow,
   CopyInfo,
   CopyRow,
@@ -9,6 +10,7 @@ import type {
   DashboardStats,
   DebtInfo,
   Eligibility,
+  LibraryInfo,
   LoanResult,
   MyLoanItem,
   NamedItem,
@@ -39,12 +41,15 @@ export interface BookQuery {
   page?: number;
   page_size?: number;
   q?: string;
+  /** 'new': sách nhập gần nhất lên trước */
+  sort?: 'new';
 }
 
 // ---------- Công khai ----------
 export const publicApi = {
   categories: () => http.get<NamedItem[]>('/categories'),
   getBook: (id: number) => http.get<BookDetail>(`/books/${id}`),
+  library: () => http.get<LibraryInfo>('/library'),
   searchBooks: (params: BookQuery) => http.get<PageResult<BookSummary>>('/books', { params }),
 };
 
@@ -85,6 +90,8 @@ export const adminApi = {
     http.request<ReaderRow>(`/admin/cards/${cardId}`, { data: { status }, method: 'PATCH' }),
 
   borrow: (cardNo: string, barcodes: string[]) => http.post<LoanResult>('/admin/loans', { barcodes, card_no: cardNo }),
+  borrowPayment: (id: number) => http.get<BorrowPayment>(`/admin/borrow-payments/${id}`, quiet),
+  cancelBorrowPayment: (id: number) => http.post<void>(`/admin/borrow-payments/${id}/cancel`),
   checkCard: (cardNo: string) => http.get<Eligibility>('/admin/loans/check', { params: { card_no: cardNo }, ...quiet }),
   lookupCopy: (barcode: string) => http.get<CopyInfo>('/admin/loans/copy', { params: { barcode }, ...quiet }),
   returnBooks: (items: { barcode: string; condition: ReturnCondition; damage_fee: number }[]) =>
