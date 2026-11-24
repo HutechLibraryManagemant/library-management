@@ -26,7 +26,7 @@ Hệ thống phục vụ một thư viện trường với 4 tác nhân; khách 
 
 | Tác nhân | Vai trò mặc định | Khu giao diện | Làm được gì |
 | --- | --- | --- | --- |
-| Khách | — | `/` | Tra cứu sách, xem chi tiết và số cuốn còn |
+| Khách | — | `/` | Tra cứu sách, xem chi tiết và số cuốn còn; tự đăng ký làm độc giả |
 | Độc giả | `reader` | `/`, `/me` | Như khách + xem thẻ, sách đang mượn, lịch sử, tiền phạt; gia hạn mượn online |
 | Thủ thư | `librarian` | `/admin` | Tiếp nhận sách, lập/gia hạn thẻ, cho mượn, nhận trả, thu phạt, báo cáo, xem quy định |
 | Quản trị viên | `admin` | `/admin` | Như thủ thư + sửa quy định, quản lý tài khoản nhân viên, quản lý vai trò và quyền |
@@ -36,12 +36,14 @@ Giả định (đổi được nếu đề nhóm khác):
 - Một thư viện, một chi nhánh; không quản lý vị trí kệ sách.
 - Mượn và trả làm tại quầy: thủ thư quét số thẻ và mã vạch cuốn sách; độc giả không tự mượn online.
 - Lập thẻ đồng thời tạo tài khoản đăng nhập cho độc giả (email + mật khẩu tạm, buộc đổi ở lần đăng nhập đầu) và gán vai trò `reader`.
+- Độc giả cũng tự đăng ký được trên web (YC17): tự đặt mật khẩu, thẻ cấp ngay, vẫn kiểm tuổi theo QĐ1. Hệ thống không gửi email xác minh và không kiểm giấy tờ; người cấp thẻ ghi là chính tài khoản đó.
 - CSDL dùng PostgreSQL. Đề CNPM gợi ý MySQL/SQLite nên vẫn đổi được: chỉ thay driver GORM và script migration.
-- Ngoài phạm vi: thanh toán online, email nhắc hạn trả (độc giả xem lượt đặt giữ đã về ở trang Tài khoản của tôi), phân quyền theo dữ liệu (ví dụ theo chi nhánh).
+- Thanh toán online chỉ dùng để thu phí mượn tại quầy qua VNPay (YC16); tiền phạt vẫn thu tại quầy.
+- Ngoài phạm vi: email nhắc hạn trả (độc giả xem lượt đặt giữ đã về ở trang Tài khoản của tôi), phân quyền theo dữ liệu (ví dụ theo chi nhánh).
 
 ## 2. Yêu cầu
 
-Hệ thống có 15 yêu cầu chức năng, 12 ở mức "Phải có"; mọi con số trong quy định lưu ở bảng `settings` để quản trị viên sửa mà không đổi code.
+Hệ thống có 17 yêu cầu chức năng, 12 ở mức "Phải có"; mọi con số trong quy định lưu ở bảng `settings` để quản trị viên sửa mà không đổi code.
 
 ### 2.1. Yêu cầu chức năng
 
@@ -62,6 +64,8 @@ Hệ thống có 15 yêu cầu chức năng, 12 ở mức "Phải có"; mọi co
 | YC13 | Báo cáo: lượt mượn theo thể loại, sách trả trễ, độc giả còn nợ | Thủ thư | — | Nên có |
 | YC14 | Đặt giữ sách đang được mượn | Độc giả | QĐ8 | Có thể có (đã làm) |
 | YC15 | Quản lý vai trò và quyền (RBAC): tạo/sửa/xóa vai trò, chọn quyền cho vai trò, gán vai trò cho tài khoản | Quản trị viên | QĐ7 | Phải có |
+| YC16 | Thu phí mượn qua cổng VNPay: lập phiếu mượn ra mã QR, độc giả quét và trả, VNPay báo thành công thì mới có phiếu mượn | Thủ thư, Độc giả | QĐ9 | Nên có (đã làm) |
+| YC17 | Tự đăng ký làm độc giả trên web: tạo tài khoản vai trò `reader` với mật khẩu tự đặt, cấp thẻ ngay và đăng nhập luôn | Khách | QĐ1 | Nên có (đã làm) |
 
 ### 2.2. Quy định nghiệp vụ
 
@@ -72,9 +76,10 @@ Hệ thống có 15 yêu cầu chức năng, 12 ở mức "Phải có"; mọi co
 | QĐ3 | Chỉ cho mượn khi thẻ còn hạn và không bị khóa, không có sách quá hạn chưa trả, tổng sách đang mượn không quá 5, cuốn sách đang sẵn sàng. Hạn trả 14 ngày; gia hạn tối đa 1 lần, mỗi lần 7 ngày, chỉ khi chưa quá hạn | 5 cuốn · 14 ngày · 1 lần · 7 ngày | `max_loans`, `loan_days`, `max_renewals`, `renew_days` |
 | QĐ4 | Trả trễ phạt theo ngày mỗi cuốn; mất sách phạt bằng giá sách; hư sách do thủ thư nhập mức phạt | 1.000 đ/ngày | `fine_per_day` |
 | QĐ5 | Số tiền thu không vượt quá số tiền độc giả đang nợ | — | — |
-| QĐ6 | Quản trị viên được thay đổi các giá trị của QĐ1–QĐ4 và QĐ8 | — | — |
+| QĐ6 | Quản trị viên được thay đổi các giá trị của QĐ1–QĐ4, QĐ8 và QĐ9 | — | — |
 | QĐ7 | Quyền của tài khoản = hợp các quyền của mọi vai trò được gán. Vai trò hệ thống (`admin`, `librarian`, `reader`) không xóa được; vai trò `admin` luôn giữ đủ mọi quyền; luôn còn ít nhất 1 tài khoản đang hoạt động có vai trò `admin` | — | — |
 | QĐ8 | Chỉ đặt giữ được đầu sách không còn cuốn sẵn sàng, chưa đang mượn và chưa đặt; mỗi độc giả tối đa 3 lượt đặt đang mở. Cuốn trả về được giữ cho người chờ lâu nhất trong 3 ngày; quá hạn thì chuyển cho người kế tiếp. Sách đang có người chờ thì không gia hạn được | 3 lượt · 3 ngày | `max_reservations`, `hold_days` |
+| QĐ9 | Mỗi cuốn mượn thu một khoản phí, độc giả trả qua VNPay trước khi nhận sách. Có 15 phút để trả; quá hạn thì hủy phiếu và trả cuốn về. Phí bằng 0 thì cho mượn ngay, không thu | 5.000 đ/cuốn · 15 phút | `borrow_fee` |
 
 ### 2.3. Yêu cầu phi chức năng
 
@@ -101,6 +106,7 @@ flowchart LR
         UC4(["Gia hạn mượn online"])
         UC5(["Xem tiền phạt"])
         UC15(["Đặt giữ sách đang hết"])
+        UC16(["Đăng ký làm độc giả"])
     end
 
     subgraph AdminArea["Khu quản trị ( /admin )"]
@@ -117,13 +123,13 @@ flowchart LR
 
     Reader -. kế thừa .-> Guest
     Admin -. kế thừa .-> Librarian
-    Guest --- UC1
+    Guest --- UC1 & UC16
     Reader --- UC2 & UC3 & UC4 & UC5 & UC15
     Librarian --- UC6 & UC7 & UC8 & UC9 & UC10 & UC11
     Admin --- UC12 & UC13 & UC14
 ```
 
-Mọi use case trừ "Tra cứu sách" đều «include» Đăng nhập. Độc giả làm được việc của khách; quản trị viên làm được việc của thủ thư. Sơ đồ vẽ theo 3 vai trò mặc định; vai trò quản trị viên tạo thêm sẽ làm được tập con use case tương ứng với quyền được chọn.
+Mọi use case trừ "Tra cứu sách" và "Đăng ký làm độc giả" đều «include» Đăng nhập. Độc giả làm được việc của khách; quản trị viên làm được việc của thủ thư. Sơ đồ vẽ theo 3 vai trò mặc định; vai trò quản trị viên tạo thêm sẽ làm được tập con use case tương ứng với quyền được chọn.
 
 ## 4. Kiến trúc tổng thể
 
@@ -250,7 +256,7 @@ web/
     └── src/
         ├── preferences.ts              # theme Bìa vải, tiếng Việt, accessMode frontend
         ├── router/
-        │   ├── routes/core.ts          # khung quản trị Root (/admin), /auth/login, /403, 404
+        │   ├── routes/core.ts          # khung quản trị Root (/admin), /auth/login, /auth/register, /403, 404
         │   ├── routes/static.ts        # khu độc giả /, /books/:id, /me; /doi-mat-khau
         │   ├── routes/modules/admin.ts # trang quản trị, meta.authority = mã quyền
         │   ├── access.ts               # lọc route theo quyền, dựng menu
@@ -384,6 +390,7 @@ p := mw.RequirePermission
 
 v1 := r.Group("/api/v1")
 v1.POST("/auth/login", h.Auth.Login)
+v1.POST("/auth/register", h.Auth.Register) // độc giả tự đăng ký
 v1.GET("/books", h.Book.Search) // công khai
 v1.GET("/books/:id", h.Book.Detail)
 v1.GET("/categories", h.Category.List)
@@ -417,11 +424,15 @@ Danh sách API (tiền tố `/api/v1`):
 | Method | Đường dẫn | Quyền cần | Mục đích | YC |
 | --- | --- | --- | --- | --- |
 | POST | `/auth/login` | Công khai | Kiểm tra email/mật khẩu, set cookie JWT | YC01 |
+| POST | `/auth/register` | Công khai | Độc giả tự đăng ký: tạo tài khoản `reader` + hồ sơ + thẻ (kiểm QĐ1), set cookie JWT | YC17 |
 | POST | `/auth/logout` | Đã đăng nhập | Xóa cookie | YC01 |
 | GET | `/auth/me` | Đã đăng nhập | Người dùng + vai trò + danh sách mã quyền | YC01 |
 | PUT | `/auth/password` | Đã đăng nhập | Đổi mật khẩu | YC01 |
-| GET | `/books?q=&category_id=&page=` | Công khai | Tra cứu, kèm số cuốn sẵn sàng | YC05 |
+| GET | `/books?q=&category_id=&page=&sort=` | Công khai | Tra cứu, kèm số cuốn sẵn sàng; `sort=new` đưa sách mới nhập lên trước | YC05 |
 | GET | `/books/:id` | Công khai | Chi tiết đầu sách | YC05 |
+| GET | `/library` | Công khai | Số liệu kho sách, quy định mượn hiện hành, số đầu sách theo thể loại (trang chủ) | YC05 |
+| GET | `/payments/vnpay/ipn` | Công khai, kiểm chữ ký VNPay | VNPay báo kết quả giao dịch; trả `{RspCode, Message}` theo chuẩn VNPay | YC16 |
+| GET | `/payments/vnpay/return` | Công khai, kiểm chữ ký VNPay | VNPay chuyển trình duyệt người trả về; xử lý như IPN rồi chuyển sang `/thanh-toan/ket-qua` | YC16 |
 | GET | `/me/card` | `self:read` | Thẻ hiện tại | YC09 |
 | GET | `/me/loans?status=active` (hoặc `history`) | `self:read` | Đang mượn / lịch sử | YC09 |
 | POST | `/me/loans/:itemId/renew` | `self:renew` | Gia hạn một cuốn | YC12 |
@@ -437,7 +448,9 @@ Danh sách API (tiền tố `/api/v1`):
 | POST | `/admin/readers/:id/card/renew` | `card:manage` | Gia hạn thẻ | YC03 |
 | PATCH | `/admin/cards/:id` | `card:manage` | Khóa / mở thẻ | YC03 |
 | GET | `/admin/loans/check?card_no=`, `/admin/loans/copy?barcode=` | `loan:create` | Kiểm thẻ và cuốn sách trước khi cho mượn | YC06 |
-| POST | `/admin/loans` | `loan:create` | Cho mượn | YC06 |
+| POST | `/admin/loans` | `loan:create` | Cho mượn; có phí mượn thì trả phiếu thanh toán VNPay (`payment`) thay cho phiếu mượn | YC06, YC16 |
+| GET | `/admin/borrow-payments/:id` | `loan:create` | Trạng thái phiếu thanh toán; đã trả thì kèm phiếu mượn | YC16 |
+| POST | `/admin/borrow-payments/:id/cancel` | `loan:create` | Hủy phiếu chưa trả, trả cuốn về | YC16 |
 | GET | `/admin/returns/lookup?barcode=` | `loan:return` | Lượt mượn đang mở + phạt trễ dự tính | YC07 |
 | POST | `/admin/returns` | `loan:return` | Nhận trả | YC07 |
 | GET | `/admin/reservations?status=` | `loan:create` | Danh sách đặt giữ cho thủ thư | YC14 |
@@ -464,7 +477,7 @@ Quy ước phản hồi: 400 dữ liệu sai định dạng, 401 chưa đăng nh
 
 ## 8. Thiết kế dữ liệu
 
-Cơ sở dữ liệu có 19 bảng, chia theo 3 loại thực thể của bài PTTKHT: cơ bản (sách, vai trò, quyền), đối tượng ngoài (người, tổ chức) và nghiệp vụ (phiếu, luôn có thời gian). Mọi lượt mượn đi qua `loan_items`, nối cuốn sách với phiếu mượn của độc giả; mọi quyết định quyền đi qua `user_roles` → `role_permissions`.
+Cơ sở dữ liệu có 21 bảng, chia theo 3 loại thực thể của bài PTTKHT: cơ bản (sách, vai trò, quyền), đối tượng ngoài (người, tổ chức) và nghiệp vụ (phiếu, luôn có thời gian). Mọi lượt mượn đi qua `loan_items`, nối cuốn sách với phiếu mượn của độc giả; mọi quyết định quyền đi qua `user_roles` → `role_permissions`.
 
 ```mermaid
 erDiagram
@@ -481,6 +494,10 @@ erDiagram
     readers ||--o{ payments : "nộp"
     readers ||--o{ reservations : "đặt giữ"
     books ||--o{ reservations : "được đặt"
+    readers ||--o{ borrow_payments : "trả phí mượn"
+    borrow_payments ||--|{ borrow_payment_items : "gồm"
+    book_copies ||--o{ borrow_payment_items : "được giữ trong"
+    borrow_payments |o--o| loans : "sinh ra"
     users ||--o| readers : "là"
     users ||--o{ loans : "lập phiếu"
     users ||--o{ user_roles : "được gán"
@@ -612,6 +629,26 @@ erDiagram
         timestamptz ready_at
         date expires_at
     }
+    borrow_payments {
+        bigint id PK
+        varchar(20) txn_ref UK
+        bigint reader_id FK
+        bigint librarian_id FK
+        integer amount
+        varchar(20) status
+        text pay_url
+        bigint loan_id FK
+        varchar(20) bank_code
+        varchar(30) gateway_txn_no
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz paid_at
+    }
+    borrow_payment_items {
+        bigint payment_id PK, FK
+        bigint copy_id PK, FK
+        bigint reservation_id FK
+    }
     settings {
         varchar(50) key PK
         varchar(100) value
@@ -619,7 +656,7 @@ erDiagram
     }
 ```
 
-`users` (nhân viên) còn là người lập ở `library_cards.issued_by`, `loan_items.received_by`, `fines.created_by`, `payments.collected_by` — không vẽ quan hệ để sơ đồ gọn. `settings` không có khóa ngoại; service đọc khi kiểm tra QĐ.
+`users` (nhân viên) còn là người lập ở `library_cards.issued_by` (thẻ tự đăng ký thì là chính tài khoản độc giả), `loan_items.received_by`, `fines.created_by`, `payments.collected_by`, `borrow_payments.librarian_id` — không vẽ quan hệ để sơ đồ gọn. `settings` không có khóa ngoại; service đọc khi kiểm tra QĐ.
 
 | Bảng | Nghĩa | Loại | Ràng buộc chính |
 | --- | --- | --- | --- |
@@ -641,6 +678,8 @@ erDiagram
 | `fines` | Phiếu phạt | Nghiệp vụ | reason ∈ late, damaged, lost; amount > 0 |
 | `payments` | Phiếu thu phạt | Nghiệp vụ | amount > 0 và ≤ số nợ (QĐ5, kiểm ở service) |
 | `reservations` | Đặt giữ | Nghiệp vụ | status ∈ waiting, ready, fulfilled, cancelled, expired; mỗi độc giả một lượt mở cho một đầu sách; mỗi cuốn chỉ giữ cho một lượt |
+| `borrow_payments` | Phiếu thanh toán phí mượn | Nghiệp vụ | txn_ref UNIQUE (mã gửi VNPay); status ∈ pending, paid, failed, cancelled, expired; có `loan_id` khi và chỉ khi `paid` |
+| `borrow_payment_items` | Cuốn giữ chờ thanh toán | Liên kết | Khóa chính kép; `reservation_id` là lượt đặt giữ đã dùng, để trả lại cho người đặt nếu không thanh toán |
 | `settings` | Tham số quy định | Tham số | Service đọc mỗi lần kiểm QĐ; cần `setting:update` để sửa |
 
 Nợ phạt của độc giả = tổng `fines.amount` (nối qua `loan_items` → `loans`) trừ tổng `payments.amount`, tính khi cần chứ không lưu cột số dư để tránh lệch. Hai ràng buộc quan trọng nhất được đảm bảo ngay trong CSDL, không chỉ ở code:
@@ -655,7 +694,7 @@ CREATE UNIQUE INDEX uq_open_loan_item ON loan_items (copy_id) WHERE returned_at 
 
 ## 9. Sơ đồ màn hình và đặc tả
 
-Khu độc giả có 3 màn hình, khu quản trị có 13, dùng chung màn hình Đăng nhập và Đổi mật khẩu (tài khoản dùng mật khẩu tạm bị chuyển tới trang này cho tới khi đổi); sau đăng nhập hệ thống rẽ nhánh theo quyền `admin:access`. Mỗi mục menu quản trị chỉ hiện khi tài khoản có quyền của mục đó. Ba màn hình viền đậm là màn hình chính của đề Bài 4, được đặc tả ở các bảng bên dưới.
+Khu độc giả có 3 màn hình, khu quản trị có 13, dùng chung màn hình Đăng nhập, Đăng ký và Đổi mật khẩu (tài khoản dùng mật khẩu tạm bị chuyển tới trang này cho tới khi đổi); sau đăng nhập hệ thống rẽ nhánh theo quyền `admin:access`. Mỗi mục menu quản trị chỉ hiện khi tài khoản có quyền của mục đó. Ba màn hình viền đậm là màn hình chính của đề Bài 4, được đặc tả ở các bảng bên dưới.
 
 ```mermaid
 flowchart LR
@@ -667,8 +706,10 @@ flowchart LR
     end
 
     Login["Đăng nhập<br/>(AuthLayout)"]
+    Register["Đăng ký<br/>(AuthLayout)"]
     Role{"Có admin:access?"}
     Home --> Login --> Role
+    Home --> Register --> Me
     Role -- không --> Me
     Role -- có --> Dash
 
@@ -693,14 +734,17 @@ flowchart LR
 
 | Màn hình | Route | Quyền cần | Component chính (Vben / Ant Design Vue) |
 | --- | --- | --- | --- |
-| Trang chủ · Tra cứu | `/`, `/?q=&category_id=` | Công khai | InputSearch, chip thể loại (CheckableTag), bìa sách tự sinh, Pagination |
+| Trang chủ | `/` | Công khai | Kệ bìa sách mới về, số liệu kho, ô thể loại màu bìa vải, quy trình mượn theo quy định hiện hành |
+| Tra cứu sách | `/tra-cuu?q=&category_id=` | Công khai | InputSearch, chip thể loại (CheckableTag), bìa sách tự sinh, Pagination |
 | Chi tiết sách | `/books/:id` | Công khai | Bìa sách, Card còn/hết sách, Descriptions, nút Đặt giữ (`self:reserve`) |
 | Tài khoản của tôi | `/me` | `self:read` | Statistic, Tabs, Table, nút Gia hạn (`self:renew`), Popconfirm hủy đặt giữ |
 | Đăng nhập | `/auth/login` | Công khai | AuthenticationLogin của Vben |
+| Đăng ký | `/auth/register` | Công khai (đã đăng nhập thì về trang chủ) | AuthenticationRegister của Vben, DatePicker |
 | Tổng quan | `/admin/dashboard` | `admin:access` | WorkbenchHeader, Statistic, WorkbenchQuickNav |
 | Quản lý sách | `/admin/books` | `book:manage` | VbenVxeGrid, VbenModal + VbenForm đầu sách, modal cuốn sách |
 | Độc giả · Lập thẻ | `/admin/readers`, `/admin/readers/new` | `reader:read`, `reader:create` | VbenVxeGrid, Popconfirm, VbenForm, DatePicker |
-| Cho mượn sách | `/admin/loans/borrow` | `loan:create` | InputSearch, Descriptions, Alert, Table |
+| Cho mượn sách | `/admin/loans/borrow` | `loan:create` | InputSearch, Descriptions, Alert, Table; có phí mượn thì QRCode VNPay, Popconfirm hủy phiếu |
+| Kết quả thanh toán | `/thanh-toan/ket-qua?status=` | Công khai | Result: VNPay chuyển độc giả về đây sau khi trả phí mượn |
 | Nhận trả sách | `/admin/loans/return` | `loan:return` | InputSearch mã vạch, Table, Select tình trạng, InputNumber |
 | Thu tiền phạt | `/admin/payments` | `fine:collect` | InputSearch số thẻ, Descriptions, InputNumber số tiền, VbenVxeGrid phiếu thu |
 | Báo cáo | `/admin/reports` | `report:view` | Tabs, Table, RangePicker |
@@ -728,7 +772,7 @@ flowchart LR
 | Số thẻ | Combobox (gõ số thẻ hoặc tên) | Chọn xong hiện họ tên, hạn thẻ, số sách đang mượn, số cuốn quá hạn, nợ phạt; tô đỏ mục không đạt QĐ3 |
 | Mã vạch cuốn sách | Input + Enter (dùng được máy quét) | Thêm dòng vào giỏ; báo lỗi nếu cuốn không `available` hoặc đã có trong giỏ |
 | Giỏ mượn | Table | Tên sách, mã vạch, hạn trả, nút Xóa dòng; số dòng + sách đang mượn ≤ `max_loans` |
-| Nút Lập phiếu mượn | Button | Bật khi thẻ hợp lệ và giỏ có ít nhất 1 dòng; POST `/admin/loans`; thành công → hiện phiếu, nút In |
+| Nút Lập phiếu mượn | Button | Bật khi thẻ hợp lệ và giỏ có ít nhất 1 dòng; POST `/admin/loans`; thành công → hiện phiếu, nút In. Có phí mượn (QĐ9): nhãn ghi số tiền, thành công → hiện mã QR VNPay, đếm ngược 15 phút, nút Mở trang thanh toán và Hủy phiếu; hỏi GET `/admin/borrow-payments/:id` 2 giây một lần, VNPay báo đã trả → hiện phiếu mượn |
 
 Kiểm tra ở màn hình chỉ để báo sớm; server kiểm tra lại toàn bộ QĐ3 trong transaction.
 
@@ -819,6 +863,15 @@ sequenceDiagram
 
 **Thu phạt** — nợ hiện tại = tổng phạt − tổng đã thu; số tiền thu lớn hơn nợ → `PAYMENT_EXCEEDS_DEBT` (QĐ5).
 
+**Thu phí mượn (YC16, QĐ9)** — `borrow_fee` > 0 thì `Borrow` không lập phiếu mượn ngay:
+
+1. Kiểm QĐ3 như trên (cuốn đang giữ chờ thanh toán cũng tính vào số cuốn đang mượn), rồi tạo `borrow_payments` trạng thái `pending`, số tiền = `borrow_fee` × số cuốn, hạn trả tiền = bây giờ + 15 phút. Các cuốn chuyển `borrowed`; lượt đặt giữ của cuốn `reserved` thành `fulfilled` và được ghi vào `borrow_payment_items.reservation_id`.
+2. Ký URL thanh toán VNPay (API 2.1.0, HMAC-SHA512 trên các tham số `vnp_*` sắp theo tên), gửi kèm `vnp_ExpireDate` = hạn trả tiền để VNPay không nhận tiền sau mốc này. Quầy hiện URL dưới dạng mã QR.
+3. VNPay gọi IPN (và chuyển trình duyệt về trang return). `ConfirmVNPay` kiểm chữ ký (`97` nếu sai), tìm phiếu theo `vnp_TxnRef` và khóa `FOR UPDATE` (`01` nếu không có), so số tiền (`04`), phiếu không còn `pending` thì trả `02` để gọi lại nhiều lần cũng chỉ lập một phiếu mượn.
+4. Thành công → lập phiếu mượn với hạn trả tính từ lúc trả tiền, phiếu thanh toán `paid` kèm `loan_id`. Thất bại → `failed` và trả cuốn về.
+5. Trả cuốn về (thất bại, thủ thư hủy, quá hạn): cuốn có `reservation_id` thì lượt đặt giữ trở lại `ready`, cuốn về `reserved` cho đúng người đặt; cuốn khác qua `assignHold` (giao người chờ hoặc về `available`).
+6. Quá hạn: phiếu `pending` quá 15 phút + 5 phút chờ VNPay báo trễ thành `expired`. Kiểm ở đầu mỗi lần cho mượn, mỗi lần quầy hỏi trạng thái, và một tác vụ chạy mỗi phút trong server (để sách không bị giữ khi quầy đã đóng màn hình).
+
 **Đặt giữ (YC14, QĐ8)** — không cần tác vụ nền: mọi nghiệp vụ mượn, trả, đặt giữ đều gọi `expireHolds` trước.
 
 1. Đặt giữ: kiểm thẻ còn hạn, đầu sách không còn cuốn `available`, độc giả chưa mượn và chưa đặt đầu sách này, chưa vượt `max_reservations` → tạo lượt `waiting`.
@@ -865,8 +918,14 @@ Trọng tâm kiểm thử là `LoanService` và phân quyền, vì đó là nơi
 | TC23 | Đặt giữ | B không đến lấy quá 3 ngày | Lượt của B `expired`, cuốn giữ cho người chờ kế tiếp |
 | TC24 | RBAC | Vai trò chỉ có `user:manage` đặt lại mật khẩu tài khoản admin, hoặc tạo nhân viên thủ thư | 422 `STAFF_OUTRANKS` |
 | TC25 | RBAC | Vai trò chỉ có `role:manage` tự gán vai trò `admin`, hoặc thêm `loan:create` vào vai trò của mình | 422 `STAFF_OUTRANKS` / `ROLE_OUTRANKS` |
+| TC26 | Phí mượn | Phí 5.000 đ, mượn 2 cuốn | Chưa có phiếu mượn; phiếu thanh toán 10.000 đ `pending`, 2 cuốn chuyển `borrowed` và tính vào giới hạn QĐ3 |
+| TC27 | Phí mượn | VNPay báo thành công, rồi gửi lại lần 2 | Lập đúng 1 phiếu mượn, hạn trả tính từ lúc trả tiền; lần 2 trả `RspCode 02` |
+| TC28 | Phí mượn | Sửa số tiền sau khi ký; hoặc trả thiếu tiền | `RspCode 97`; `RspCode 04`; phiếu vẫn chờ |
+| TC29 | Phí mượn | Thanh toán thất bại, thủ thư hủy, hoặc quá 15 phút + 5 phút chờ | Cuốn về kệ; cuốn đang giữ cho người đặt thì vẫn giữ cho người đó |
+| TC30 | Đăng ký | Thông tin hợp lệ, tự đặt mật khẩu | Thẻ hiệu lực ngay, hạn 6 tháng; đăng nhập luôn, không bắt đổi mật khẩu; mượn được ngay |
+| TC31 | Đăng ký | Ngày sinh cho ra 16 tuổi; email đã có (khác hoa thường); mật khẩu 7 ký tự | 422 `READER_AGE_INVALID`, không tạo tài khoản; 409 `EMAIL_TAKEN`; 422 `PASSWORD_TOO_SHORT` |
 
-Các test case trên được viết thành test tích hợp trong `api/internal/service/integration_test.go`, chạy trên database `library_test` (`make test`).
+Các test case trên được viết thành test tích hợp trong `api/internal/service/integration_test.go`, `borrow_payments_test.go` và `register_test.go`, chạy trên database `library_test` (`make test`).
 
 ## 12. Kế hoạch thực hiện
 
@@ -885,6 +944,5 @@ Hồ sơ nộp lấy thẳng từ tài liệu này: đặc tả yêu cầu, sơ 
 
 - Nhóm mấy người và hạn nộp ngày nào? Quyết định giữ 4 sprint hay gộp lại.
 - Giảng viên có bắt buộc MySQL/SQL Server không? Đề CNPM gợi ý MySQL/SQLite, bài PTTKHT dùng SQL Server.
-- Độc giả có được tự đăng ký tài khoản online không, hay chỉ thủ thư lập thẻ tại quầy?
 - Có cần ghi nhật ký thay đổi phân quyền (ai gán quyền gì cho ai, lúc nào) không? Nếu có, thêm bảng `audit_logs`.
 - Giá trị quy định (tuổi, số sách, số ngày, mức phạt) có phải theo một đề cụ thể của giảng viên không?

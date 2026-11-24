@@ -36,6 +36,12 @@ const coreRoutes: RouteRecordRaw[] = [
         name: 'Login',
         path: 'login',
       },
+      {
+        component: () => import('#/views/_core/authentication/register.vue'),
+        meta: { title: 'Đăng ký' },
+        name: 'Register',
+        path: 'register',
+      },
     ],
     component: AuthPageLayout,
     meta: { hideInTab: true, title: 'Đăng nhập' },

@@ -64,7 +64,7 @@ async function logout() {
           mode="horizontal"
           @click="onNav"
         />
-        <div class="ml-auto">
+        <div class="ml-auto flex gap-2">
           <UserDropdown
             v-if="loggedIn"
             :avatar="preferences.app.defaultAvatar"
@@ -76,9 +76,12 @@ async function logout() {
             @clear-preferences-and-logout="logout"
             @logout="logout"
           />
-          <Button v-else type="primary" @click="router.push({ name: 'Login', query: { redirect: route.fullPath } })">
-            Đăng nhập
-          </Button>
+          <template v-else>
+            <Button @click="router.push({ name: 'Register' })">Đăng ký</Button>
+            <Button type="primary" @click="router.push({ name: 'Login', query: { redirect: route.fullPath } })">
+              Đăng nhập
+            </Button>
+          </template>
         </div>
       </div>
     </header>
@@ -94,7 +97,10 @@ async function logout() {
         <span>Hệ thống quản lý thư viện, đồ án môn Công nghệ phần mềm.</span>
         <span class="ml-auto flex gap-4">
           <RouterLink :to="{ name: 'Search' }" class="!text-muted-foreground hover:!text-foreground">Tra cứu sách</RouterLink>
-          <RouterLink v-if="!loggedIn" :to="{ name: 'Login' }" class="!text-muted-foreground hover:!text-foreground">Đăng nhập</RouterLink>
+          <template v-if="!loggedIn">
+            <RouterLink :to="{ name: 'Register' }" class="!text-muted-foreground hover:!text-foreground">Đăng ký</RouterLink>
+            <RouterLink :to="{ name: 'Login' }" class="!text-muted-foreground hover:!text-foreground">Đăng nhập</RouterLink>
+          </template>
         </span>
       </div>
     </footer>

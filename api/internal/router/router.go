@@ -105,6 +105,7 @@ func New(jwtSecret string, h *handler.Handler, perms middleware.PermissionLoader
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", handler.Health)
 	v1.POST("/auth/login", h.Login)
+	v1.POST("/auth/register", h.Register)
 	v1.GET("/books", h.SearchBooks)
 	v1.GET("/books/:id", h.GetBook)
 	v1.GET("/categories", h.ListNamed("categories"))

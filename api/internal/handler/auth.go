@@ -9,6 +9,7 @@ import (
 	"github.com/HutechLibraryManagemant/library-management/api/internal/auth"
 	"github.com/HutechLibraryManagemant/library-management/api/internal/httpx"
 	"github.com/HutechLibraryManagemant/library-management/api/internal/middleware"
+	"github.com/HutechLibraryManagemant/library-management/api/internal/service"
 )
 
 type loginRequest struct {
@@ -29,6 +30,27 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 	h.setCookie(c, token, h.CookieMaxAge)
 	c.JSON(http.StatusOK, gin.H{"user": user})
+}
+
+// Register: POST /auth/register — độc giả tự đăng ký (YC17): lập tài khoản + thẻ rồi đăng nhập luôn.
+func (h *Handler) Register(c *gin.Context) {
+	var in service.RegisterInput
+	if !bind(c, &in) {
+		return
+	}
+	ctx := c.Request.Context()
+	reader, err := h.Readers.Register(ctx, in)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	token, _, err := h.Auth.Login(ctx, in.Email, in.Password)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	h.setCookie(c, token, h.CookieMaxAge)
+	c.JSON(http.StatusCreated, gin.H{"reader": reader})
 }
 
 // Logout: POST /auth/logout — xóa cookie.
