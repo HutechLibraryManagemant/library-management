@@ -1,0 +1,47 @@
+# Chạy trên server (giao diện + API cùng một cổng):
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Biến bí mật đọc từ file .env cạnh file này (không commit), ví dụ:
+#   POSTGRES_PASSWORD=<openssl rand -hex 24>
+#   JWT_SECRET=<openssl rand -hex 32>
+#   ADMIN_EMAIL=admin@thuvien.local
+#   ADMIN_PASSWORD=<mật khẩu admin đầu tiên>
+#   APP_PORT=13080
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?thiếu POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: library
+    # Không mở cổng ra ngoài: chỉ container app trong mạng compose kết nối được
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U library"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    image: library-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://library:${POSTGRES_PASSWORD}@db:5432/library?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?thiếu JWT_SECRET trong .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@thuvien.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?thiếu ADMIN_PASSWORD trong .env}
+      APP_TZ: Asia/Ho_Chi_Minh
+      # Chưa có HTTPS nên cookie không đặt cờ Secure; đổi thành true khi chạy sau HTTPS
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PORT: "8080"
+      GIN_MODE: release
+    ports:
+      - "${APP_PORT:-13080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

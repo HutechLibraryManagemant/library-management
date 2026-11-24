@@ -1,0 +1,8 @@
+.env
+.DS_Store
+node_modules/
+
+# Go
+/api/bin/
+/api/web/dist/*
+!/api/web/dist/.gitkeep

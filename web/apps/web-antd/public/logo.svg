@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- Ba cuốn sách trên kệ, cuốn cuối hơi nghiêng (màu bìa vải) -->
+  <rect x="3" y="4.5" width="4.5" height="15.5" rx="0.8" fill="#1e5b45"/>
+  <rect x="8.5" y="7.5" width="4" height="12.5" rx="0.8" fill="#8c6420"/>
+  <rect x="13.6" y="5.5" width="4.4" height="14.5" rx="0.8" fill="#7a2e3a" transform="rotate(14 13.6 20)"/>
+  <rect x="1.5" y="20.2" width="21" height="1.6" rx="0.8" fill="#26312c"/>
+</svg>
