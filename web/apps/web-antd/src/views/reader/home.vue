@@ -185,8 +185,8 @@ onMounted(async () => {
         <div class="font-serif text-5xl font-semibold text-primary">1</div>
         <h3 class="mt-3 text-lg font-semibold">Làm thẻ độc giả</h3>
         <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Đến quầy thủ thư làm thẻ. Độc giả từ {{ rules.reader_min_age }} đến {{ rules.reader_max_age }} tuổi, thẻ có hạn
-          {{ rules.card_valid_months }} tháng; bạn nhận tài khoản đăng nhập bằng email đã đăng ký.
+          <RouterLink :to="{ name: 'Register' }">Đăng ký trên web</RouterLink> là có thẻ ngay, hoặc đến quầy thủ thư làm thẻ.
+          Độc giả từ {{ rules.reader_min_age }} đến {{ rules.reader_max_age }} tuổi, thẻ có hạn {{ rules.card_valid_months }} tháng.
         </p>
       </li>
       <li>
@@ -224,13 +224,13 @@ onMounted(async () => {
     <div class="flex-1">
       <h2 class="font-serif text-3xl leading-tight font-semibold">Chưa có thẻ thư viện?</h2>
       <p class="mt-2 max-w-xl opacity-80">
-        Làm thẻ tại quầy thủ thư và nhận tài khoản ngay khi lập thẻ, rồi tra cứu, đặt giữ, gia hạn mà không cần đến thư viện.
+        Đăng ký trên web là có thẻ ngay, rồi tra cứu, đặt giữ, gia hạn mà không cần đến thư viện.
       </p>
     </div>
     <div class="flex flex-wrap gap-3">
       <Button ghost size="large" @click="router.push({ name: 'Search' })">Tra cứu sách</Button>
-      <Button v-if="!loggedIn" class="!bg-[var(--paper)] !text-primary !border-[var(--paper)]" size="large" @click="router.push({ name: 'Login' })">
-        Đăng nhập
+      <Button v-if="!loggedIn" class="!bg-[var(--paper)] !text-primary !border-[var(--paper)]" size="large" @click="router.push({ name: 'Register' })">
+        Đăng ký
       </Button>
     </div>
   </section>

@@ -102,6 +102,38 @@ type CreatedReader struct {
 // Create lập thẻ độc giả (YC02): tạo tài khoản vai trò reader, hồ sơ độc giả và thẻ.
 // Mật khẩu tạm chỉ trả về một lần; độc giả phải đổi ở lần đăng nhập đầu.
 func (s *ReaderService) Create(ctx context.Context, in ReaderInput, issuedBy int64) (*CreatedReader, error) {
+	password, err := tempPassword()
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.create(ctx, in, password, true, issuedBy)
+	if err != nil {
+		return nil, err
+	}
+	return &CreatedReader{Reader: row, TempPassword: password}, nil
+}
+
+// RegisterInput là form độc giả tự đăng ký trên web (YC17).
+type RegisterInput struct {
+	ReaderInput
+	Password string `json:"password" binding:"required"`
+}
+
+// Register: độc giả tự đăng ký trên web (YC17) với mật khẩu tự đặt. Thẻ cấp ngay như lập thẻ
+// tại quầy (vẫn kiểm QĐ1); người cấp thẻ ghi là chính tài khoản vừa tạo.
+func (s *ReaderService) Register(ctx context.Context, in RegisterInput) (*ReaderRow, error) {
+	if len([]rune(in.Password)) < 8 {
+		return nil, domain.Rule("PASSWORD_TOO_SHORT", "Mật khẩu phải có ít nhất 8 ký tự")
+	}
+	if len(in.Password) > 72 { // giới hạn của bcrypt, tính theo byte
+		return nil, domain.Rule("PASSWORD_TOO_LONG", "Mật khẩu quá dài, tối đa 72 ký tự không dấu")
+	}
+	return s.create(ctx, in.ReaderInput, in.Password, false, 0)
+}
+
+// create tạo tài khoản reader + hồ sơ + thẻ trong một transaction.
+// issuedBy = 0: độc giả tự đăng ký, thẻ ghi người cấp là chính tài khoản mới.
+func (s *ReaderService) create(ctx context.Context, in ReaderInput, password string, mustChange bool, issuedBy int64) (*ReaderRow, error) {
 	name := strings.TrimSpace(in.FullName)
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	if name == "" {
@@ -109,10 +141,6 @@ func (s *ReaderService) Create(ctx context.Context, in ReaderInput, issuedBy int
 	}
 	if in.DateOfBirth.IsZero() {
 		return nil, domain.BadRequest("Thiếu ngày sinh")
-	}
-	password, err := tempPassword()
-	if err != nil {
-		return nil, err
 	}
 	hash, err := auth.HashPassword(password)
 	if err != nil {
@@ -132,8 +160,11 @@ func (s *ReaderService) Create(ctx context.Context, in ReaderInput, issuedBy int
 		}
 		var userID int64
 		if err := tx.Raw(`INSERT INTO users (email, password_hash, full_name, must_change_password)
-			VALUES (?, ?, ?, TRUE) RETURNING id`, email, hash, name).Scan(&userID).Error; err != nil {
+			VALUES (?, ?, ?, ?) RETURNING id`, email, hash, name, mustChange).Scan(&userID).Error; err != nil {
 			return err
+		}
+		if issuedBy == 0 {
+			issuedBy = userID
 		}
 		if err := tx.Exec(`INSERT INTO user_roles (user_id, role_id)
 			SELECT ?, id FROM roles WHERE code = ?`, userID, domain.RoleReader).Error; err != nil {
@@ -156,11 +187,7 @@ func (s *ReaderService) Create(ctx context.Context, in ReaderInput, issuedBy int
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.Get(ctx, readerID)
-	if err != nil {
-		return nil, err
-	}
-	return &CreatedReader{Reader: row, TempPassword: password}, nil
+	return s.Get(ctx, readerID)
 }
 
 // RenewCard gia hạn thẻ (YC03): hạn mới = hôm nay + card_valid_months (QĐ1).

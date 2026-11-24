@@ -45,9 +45,9 @@ function setupAccessGuard(router: Router) {
     const userStore = useUserStore();
     const authStore = useAuthStore();
 
-    // Route lõi (đăng nhập, 403, khung /admin): không kiểm quyền
+    // Route lõi (đăng nhập, đăng ký, 403, khung /admin): không kiểm quyền
     if (coreRouteNames.includes(to.name)) {
-      if (to.path === LOGIN_PATH && accessStore.accessToken) {
+      if ((to.path === LOGIN_PATH || to.name === 'Register') && accessStore.accessToken) {
         return decodeURIComponent((to.query?.redirect as string) || userStore.userInfo?.homePath || '/');
       }
       return true;

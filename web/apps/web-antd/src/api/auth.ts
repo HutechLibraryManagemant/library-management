@@ -1,10 +1,16 @@
 import type { MeResponse, User } from '#/types/auth';
+import type { ReaderInput, ReaderRow } from '#/types/models';
 
 import { requestClient } from './request';
 
 /** Đăng nhập: server đặt cookie phiên httpOnly */
 export function loginApi(data: { email: string; password: string }) {
   return requestClient.post<{ user: User }>('/auth/login', data, { silent: true } as any);
+}
+
+/** Độc giả tự đăng ký (YC17): server lập thẻ rồi đặt cookie phiên luôn */
+export function registerApi(data: ReaderInput & { password: string }) {
+  return requestClient.post<{ reader: ReaderRow }>('/auth/register', data, { silent: true } as any);
 }
 
 export function logoutApi() {

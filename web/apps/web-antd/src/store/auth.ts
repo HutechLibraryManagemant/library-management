@@ -1,6 +1,7 @@
 import type { UserInfo } from '@vben/types';
 
 import type { Permission } from '#/types/auth';
+import type { ReaderInput } from '#/types/models';
 
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -11,8 +12,8 @@ import { resetAllStores, useAccessStore, useUserStore } from '@vben/stores';
 import { notification } from 'ant-design-vue';
 import { defineStore } from 'pinia';
 
-import { getMeApi, loginApi, logoutApi } from '#/api/auth';
-import { roleLabel } from '#/utils/format';
+import { getMeApi, loginApi, logoutApi, registerApi } from '#/api/auth';
+import { formatDate, roleLabel } from '#/utils/format';
 
 /**
  * Phiên đăng nhập nằm trong cookie httpOnly do API Go đặt. accessToken của Vben chỉ là
@@ -79,6 +80,24 @@ export const useAuthStore = defineStore('auth', () => {
     return { userInfo };
   }
 
+  /** Đăng ký độc giả: server đã đặt cookie phiên nên vào thẳng trang tài khoản */
+  async function authRegister(data: ReaderInput & { password: string }) {
+    try {
+      loginLoading.value = true;
+      const { reader } = await registerApi(data);
+      accessStore.setAccessToken(SESSION_MARK);
+      await fetchUserInfo();
+      await router.push({ name: 'MyAccount' });
+      notification.success({
+        description: `Thẻ số ${reader.card_no}, dùng được đến ${formatDate(reader.card_expires_at)}.`,
+        duration: 6,
+        message: 'Đăng ký thành công',
+      });
+    } finally {
+      loginLoading.value = false;
+    }
+  }
+
   /** Đăng xuất; toLogin=false thì về trang tra cứu sách (dùng ở khu độc giả) */
   async function logout(toLogin = true) {
     await logoutApi().catch(() => undefined);
@@ -112,5 +131,5 @@ export const useAuthStore = defineStore('auth', () => {
     loginLoading.value = false;
   }
 
-  return { $reset, authLogin, can, expireSession, fetchUserInfo, loginLoading, logout };
+  return { $reset, authLogin, authRegister, can, expireSession, fetchUserInfo, loginLoading, logout };
 });
