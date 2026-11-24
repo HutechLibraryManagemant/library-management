@@ -1,10 +1,14 @@
 # CI/CD chạy trên self-hosted runner đặt ngay trên máy deploy (label library-server).
-# Mọi nhánh: test API Go (kèm test tích hợp với PostgreSQL) và test giao diện.
+# Pull request vào develop/main và push lên develop/main: test API Go (kèm test tích hợp
+# với PostgreSQL) và test giao diện.
 # Nhánh main: test qua thì chép mã sang /opt/library, build image, khởi động lại app.
 name: CI/CD
 
 on:
+  pull_request:
+    branches: [develop, main]
   push:
+    branches: [develop, main]
   workflow_dispatch:
 
 # Đẩy commit mới lên cùng nhánh thì huỷ lượt cũ, trừ main (không huỷ giữa chừng lúc deploy)
