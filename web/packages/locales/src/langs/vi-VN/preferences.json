@@ -1,0 +1,245 @@
+{
+  "title": "Tùy chỉnh giao diện",
+  "subtitle": "Tùy chỉnh giao diện và xem trước theo thời gian thực",
+  "enableStickyPreferencesNavigationBar": "Bật thanh điều hướng tùy chỉnh cố định",
+  "disableStickyPreferencesNavigationBar": "Tắt thanh điều hướng tùy chỉnh cố định",
+  "resetTip": "Dữ liệu đã thay đổi, nhấn để đặt lại",
+  "resetTitle": "Đặt lại tùy chỉnh",
+  "resetSuccess": "Đặt lại tùy chỉnh thành công",
+  "appearance": "Giao diện",
+  "layout": "Bố cục",
+  "content": "Nội dung",
+  "other": "Khác",
+  "wide": "Rộng",
+  "compact": "Cố định",
+  "followSystem": "Theo hệ thống",
+  "vertical": "Dọc",
+  "verticalTip": "Chế độ menu dọc bên cạnh",
+  "horizontal": "Ngang",
+  "horizontalTip": "Chế độ menu ngang, tất cả menu hiển thị ở trên cùng",
+  "twoColumn": "Hai cột",
+  "twoColumnTip": "Chế độ menu dọc hai cột",
+  "headerSidebarNav": "Đầu trang và menu dọc",
+  "headerSidebarNavTip": "Đầu trang toàn chiều rộng, chế độ điều hướng thanh bên",
+  "headerTwoColumn": "Đầu trang và hai cột",
+  "headerTwoColumnTip": "Điều hướng đầu trang cùng thanh bên hai cột",
+  "mixedMenu": "Menu kết hợp",
+  "mixedMenuTip": "Menu dọc và ngang cùng tồn tại",
+  "fullContent": "Toàn bộ nội dung",
+  "fullContentTip": "Chỉ hiển thị phần nội dung, ẩn tất cả menu",
+  "normal": "Bình thường",
+  "plain": "Phẳng",
+  "rounded": "Bo tròn",
+  "copyPreferences": "Sao chép tùy chỉnh",
+  "enableCopyPreferences": "Hiện nút sao chép tùy chỉnh",
+  "copyPreferencesSuccessTitle": "Sao chép thành công",
+  "copyPreferencesSuccess": "Sao chép thành công, vui lòng ghi đè vào `src/preferences.ts` trong app",
+  "clearAndLogout": "Xóa bộ nhớ đệm và đăng xuất",
+  "mode": "Chế độ",
+  "general": "Chung",
+  "language": "Ngôn ngữ",
+  "timezone": "Múi giờ",
+  "dynamicTitle": "Tiêu đề động",
+  "watermark": "Hình mờ",
+  "watermarkContent": "Vui lòng nhập nội dung hình mờ",
+  "checkUpdates": "Kiểm tra cập nhật định kỳ",
+  "position": {
+    "title": "Vị trí tùy chỉnh",
+    "header": "Đầu trang",
+    "auto": "Tự động",
+    "fixed": "Cố định",
+    "userDropdown": "Menu người dùng"
+  },
+  "sidebar": {
+    "buttons": "Hiện các nút",
+    "buttonFixed": "Cố định",
+    "buttonCollapsed": "Thu gọn",
+    "title": "Thanh bên",
+    "width": "Chiều rộng",
+    "visible": "Hiện thanh bên",
+    "draggable": "Kéo thả menu thanh bên",
+    "collapsed": "Thu gọn menu",
+    "collapsedShowTitle": "Hiện tiêu đề menu",
+    "autoActivateChild": "Tự động kích hoạt menu con",
+    "autoActivateChildTip": "`Bật` để tự động kích hoạt menu con khi nhấn vào menu.",
+    "expandOnHover": "Mở rộng khi di chuột",
+    "expandOnHoverTip": "Khi di chuột qua menu, \n `Bật` để mở rộng các menu con \n `Tắt` để mở rộng toàn bộ thanh bên."
+  },
+  "tabbar": {
+    "title": "Thanh tab",
+    "enable": "Bật thanh tab",
+    "icon": "Hiện biểu tượng tab",
+    "showMore": "Hiện nút thêm",
+    "showMaximize": "Hiện nút phóng to",
+    "persist": "Lưu giữ các tab",
+    "visitHistory": "Lịch sử truy cập",
+    "visitHistoryTip": "Khi bật, thanh tab ghi lại lịch sử truy cập tab. \nĐóng tab hiện tại sẽ tự động chọn tab được mở gần nhất.",
+    "maxCount": "Số tab tối đa",
+    "maxCountTip": "Khi số tab vượt quá giới hạn,\ntab cũ nhất sẽ bị đóng.\n Đặt là 0 để tắt kiểm tra số lượng.",
+    "draggable": "Bật sắp xếp bằng kéo thả",
+    "wheelable": "Hỗ trợ con lăn chuột",
+    "middleClickClose": "Đóng tab khi nhấn nút giữa chuột",
+    "wheelableTip": "Khi bật, vùng thanh tab phản hồi sự kiện cuộn dọc của con lăn chuột.",
+    "styleType": {
+      "title": "Kiểu tab",
+      "chrome": "Chrome",
+      "card": "Thẻ",
+      "plain": "Phẳng",
+      "brisk": "Gọn nhẹ"
+    },
+    "contextMenu": {
+      "reload": "Tải lại",
+      "close": "Đóng",
+      "pin": "Ghim",
+      "unpin": "Bỏ ghim",
+      "closeLeft": "Đóng các tab bên trái",
+      "closeRight": "Đóng các tab bên phải",
+      "closeOther": "Đóng các tab khác",
+      "closeAll": "Đóng tất cả tab",
+      "openInNewWindow": "Mở trong cửa sổ mới",
+      "maximize": "Phóng to",
+      "restoreMaximize": "Khôi phục"
+    }
+  },
+  "navigationMenu": {
+    "title": "Menu điều hướng",
+    "style": "Kiểu menu điều hướng",
+    "accordion": "Menu thanh bên dạng accordion",
+    "split": "Tách menu điều hướng",
+    "splitTip": "Khi bật, thanh bên hiển thị menu con của thanh trên cùng"
+  },
+  "breadcrumb": {
+    "title": "Breadcrumb",
+    "home": "Hiện nút trang chủ",
+    "enable": "Bật breadcrumb",
+    "icon": "Hiện biểu tượng breadcrumb",
+    "background": "Nền",
+    "style": "Kiểu breadcrumb",
+    "hideOnlyOne": "Ẩn khi chỉ có một mục"
+  },
+  "animation": {
+    "title": "Hiệu ứng",
+    "loading": "Tải trang",
+    "transition": "Chuyển trang",
+    "progress": "Tiến trình trang"
+  },
+  "theme": {
+    "title": "Chủ đề",
+    "radius": "Bo góc",
+    "fontSize": "Cỡ chữ",
+    "fontSizeTip": "Điều chỉnh cỡ chữ toàn cục với xem trước theo thời gian thực",
+    "light": "Sáng",
+    "dark": "Tối",
+    "darkSidebar": "Thanh bên bán tối",
+    "darkSidebarTip": "Có thể bật khi chủ đề là sáng và bố cục không phải 'Ngang' hoặc 'Toàn bộ nội dung'.",
+    "darkSidebarSub": "Thanh bên phụ bán tối",
+    "darkSidebarSubTip": "Có thể bật khi chủ đề là sáng, đã bật thanh bên bán tối và bố cục dùng chế độ menu 'Hai cột'.",
+    "darkHeader": "Đầu trang bán tối",
+    "weakMode": "Chế độ mù màu",
+    "grayMode": "Chế độ xám",
+    "builtin": {
+      "title": "Có sẵn",
+      "default": "Mặc định",
+      "violet": "Tím",
+      "pink": "Hồng",
+      "rose": "Hồng đào",
+      "skyBlue": "Xanh da trời",
+      "deepBlue": "Xanh đậm",
+      "green": "Xanh lá",
+      "deepGreen": "Xanh lá đậm",
+      "orange": "Cam",
+      "yellow": "Vàng",
+      "zinc": "Kẽm",
+      "neutral": "Trung tính",
+      "slate": "Xám đá phiến",
+      "gray": "Xám",
+      "custom": "Tùy chỉnh"
+    }
+  },
+  "header": {
+    "title": "Đầu trang",
+    "visible": "Hiện đầu trang",
+    "modeStatic": "Tĩnh",
+    "modeFixed": "Cố định",
+    "modeAuto": "Tự động ẩn và hiện",
+    "modeAutoScroll": "Cuộn để ẩn và hiện",
+    "menuAlign": "Căn lề menu",
+    "menuAlignStart": "Đầu",
+    "menuAlignEnd": "Cuối",
+    "menuAlignCenter": "Giữa"
+  },
+  "footer": {
+    "title": "Chân trang",
+    "visible": "Hiện chân trang",
+    "fixed": "Cố định ở cuối"
+  },
+  "copyright": {
+    "title": "Bản quyền",
+    "enable": "Bật bản quyền",
+    "companyName": "Tên công ty",
+    "companySiteLink": "Liên kết website công ty",
+    "date": "Ngày",
+    "icp": "Số giấy phép ICP",
+    "icpLink": "Liên kết website ICP"
+  },
+  "shortcutKeys": {
+    "title": "Phím tắt",
+    "global": "Toàn cục",
+    "search": "Tìm kiếm toàn cục",
+    "logout": "Đăng xuất",
+    "escape": "Đóng cửa sổ hiện tại",
+    "preferences": "Tùy chỉnh giao diện"
+  },
+  "widget": {
+    "title": "Tiện ích",
+    "globalSearch": "Tìm kiếm toàn cục",
+    "globalSearchPosition": "Vị trí tìm kiếm toàn cục",
+    "fullscreen": "Bật toàn màn hình",
+    "fullscreenPosition": "Vị trí toàn màn hình",
+    "themeToggle": "Bật chuyển đổi chủ đề",
+    "themeTogglePosition": "Vị trí chuyển đổi chủ đề",
+    "languageToggle": "Chuyển đổi ngôn ngữ",
+    "languageTogglePosition": "Vị trí chuyển đổi ngôn ngữ",
+    "notification": "Bật thông báo",
+    "notificationPosition": "Vị trí thông báo",
+    "sidebarToggle": "Bật chuyển đổi thanh bên",
+    "lockScreen": "Bật khóa màn hình",
+    "lockScreenPosition": "Vị trí nút khóa màn hình",
+    "logoutButtonPosition": "Vị trí nút đăng xuất",
+    "header": "Đầu trang",
+    "userDropdown": "Menu người dùng",
+    "hidden": "Ẩn",
+    "refresh": "Bật làm mới",
+    "refreshPosition": "Vị trí làm mới",
+    "timezone": "Bật múi giờ",
+    "timezonePosition": "Vị trí múi giờ"
+  },
+  "antd": {
+    "tabLabel": "Mở rộng Antd",
+    "title": "Tùy chỉnh nghiệp vụ",
+    "fields": {
+      "enableFormFullscreen": {
+        "label": "Bật chế độ biểu mẫu toàn màn hình",
+        "tip": "Các dự án con có thể đọc cấu hình mở rộng này trong các tình huống nghiệp vụ riêng."
+      },
+      "tenantMode": {
+        "label": "Chế độ tenant",
+        "options": {
+          "single": {
+            "label": "Một tenant"
+          },
+          "multi": {
+            "label": "Nhiều tenant"
+          }
+        }
+      },
+      "defaultTableSize": {
+        "label": "Số dòng mỗi trang mặc định"
+      },
+      "reportTitle": {
+        "label": "Tiêu đề báo cáo mặc định",
+        "placeholder": "Vui lòng nhập tiêu đề báo cáo mặc định"
+      }
+    }
+  }
+}

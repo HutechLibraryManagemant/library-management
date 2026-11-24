@@ -1,0 +1,95 @@
+# CI/CD chạy trên self-hosted runner đặt ngay trên máy deploy (label library-server).
+# Mọi nhánh: test API Go (kèm test tích hợp với PostgreSQL) và test giao diện.
+# Nhánh main: test qua thì chép mã sang /opt/library, build image, khởi động lại app.
+name: CI/CD
+
+on:
+  push:
+  workflow_dispatch:
+
+# Đẩy commit mới lên cùng nhánh thì huỷ lượt cũ, trừ main (không huỷ giữa chừng lúc deploy)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: Test API
+    runs-on: [self-hosted, library-server]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: library
+          POSTGRES_PASSWORD: library
+          POSTGRES_DB: library_test
+        # Chỉ mở cổng trên 127.0.0.1 (cổng ngẫu nhiên), không lộ ra internet
+        ports:
+          - 127.0.0.1::5432
+        options: >-
+          --health-cmd "pg_isready -U library"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: api/go.mod
+          cache: false
+      - name: go test
+        working-directory: api
+        env:
+          GOFLAGS: -buildvcs=false
+          TEST_DATABASE_URL: postgres://library:library@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/library_test?sslmode=disable
+        run: go test ./...
+
+  web:
+    name: Test giao diện
+    runs-on: [self-hosted, library-server]
+    defaults:
+      run:
+        working-directory: web
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: vue-tsc
+        working-directory: web/apps/web-antd
+        run: pnpm exec vue-tsc --noEmit
+      - name: vitest
+        run: pnpm exec vitest run apps/web-antd
+
+  deploy:
+    name: Deploy
+    needs: [api, web]
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, library-server]
+    defaults:
+      run:
+        working-directory: /opt/library
+    steps:
+      - uses: actions/checkout@v5
+      # .env (mật khẩu DB, JWT) và demo-accounts.txt chỉ nằm trên server, không bị ghi đè hay xoá
+      - name: Chép mã nguồn sang /opt/library
+        working-directory: ${{ github.workspace }}
+        run: >-
+          rsync -a --delete
+          --exclude=.git --exclude=node_modules --exclude=.env --exclude=demo-accounts.txt
+          ./ /opt/library/
+      - name: Build image, khởi động lại app
+        run: docker compose -f docker-compose.prod.yml up -d --build --wait
+      - name: Kiểm tra app trả lời
+        run: |
+          port=$(docker compose -f docker-compose.prod.yml port app 8080 | cut -d: -f2)
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "http://127.0.0.1:$port/api/v1/health"
+      - name: Xoá image cũ
+        run: docker image prune -f
