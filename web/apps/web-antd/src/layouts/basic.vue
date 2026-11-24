@@ -19,7 +19,7 @@ const authStore = useAuthStore();
 const accessStore = useAccessStore();
 
 const menus = computed(() => [
-  { handler: () => router.push({ name: 'Home' }), icon: Library, text: 'Trang tra cứu sách' },
+  { handler: () => router.push({ name: 'Home' }), icon: Library, text: 'Trang chủ thư viện' },
   ...(authStore.can('self:read')
     ? [{ handler: () => router.push({ name: 'MyAccount' }), icon: UserRound, text: 'Tài khoản của tôi' }]
     : []),

@@ -9,15 +9,27 @@ export const staticRoutes: RouteRecordRaw[] = [
     children: [
       {
         component: () => import('#/views/reader/home.vue'),
-        meta: { ignoreAccess: true, title: 'Tra cứu sách' },
+        meta: { ignoreAccess: true, title: 'Trang chủ' },
         name: 'Home',
         path: '',
+      },
+      {
+        component: () => import('#/views/reader/search.vue'),
+        meta: { ignoreAccess: true, title: 'Tra cứu sách' },
+        name: 'Search',
+        path: 'tra-cuu',
       },
       {
         component: () => import('#/views/reader/book-detail.vue'),
         meta: { ignoreAccess: true, title: 'Chi tiết sách' },
         name: 'BookDetail',
         path: 'books/:id',
+      },
+      {
+        component: () => import('#/views/reader/payment-result.vue'),
+        meta: { ignoreAccess: true, title: 'Kết quả thanh toán' },
+        name: 'PaymentResult',
+        path: 'thanh-toan/ket-qua',
       },
       {
         component: () => import('#/views/reader/my-account.vue'),

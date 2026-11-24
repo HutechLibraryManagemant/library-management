@@ -114,6 +114,8 @@ type BookDetail struct {
 type BookFilter struct {
 	Q          string
 	CategoryID int64
+	// Newest: sách nhập gần nhất lên trước (trang chủ "Sách mới về"); mặc định theo tên sách
+	Newest bool
 }
 
 const bookSelect = `
@@ -145,8 +147,12 @@ func (s *CatalogService) SearchBooks(ctx context.Context, f BookFilter, p Page) 
 		Scan(&total).Error; err != nil {
 		return PageResult[BookSummary]{}, err
 	}
+	order := " ORDER BY b.title, b.id"
+	if f.Newest {
+		order = " ORDER BY b.id DESC"
+	}
 	var items []BookSummary
-	err := db.Raw(bookSelect+bookWhere+" ORDER BY b.title, b.id LIMIT ? OFFSET ?",
+	err := db.Raw(bookSelect+bookWhere+order+" LIMIT ? OFFSET ?",
 		append(args, p.Size, p.Offset())...).Scan(&items).Error
 	return newPageResult(items, p, total), err
 }

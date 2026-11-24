@@ -180,7 +180,7 @@ onMounted(load);
         <TabPane v-if="authStore.can('self:reserve')" key="reservations" tab="Đặt giữ">
           <p class="mb-4 text-sm text-muted-foreground">
             Đặt giữ từ trang chi tiết của sách đang hết.
-            <RouterLink :to="{ name: 'Home' }">Tra cứu sách</RouterLink>
+            <RouterLink :to="{ name: 'Search' }">Tra cứu sách</RouterLink>
           </p>
           <Table :columns="reservationColumns" :data-source="reservations" :locale="{ emptyText: 'Bạn chưa đặt giữ sách nào.' }" :pagination="false" row-key="id">
             <template #bodyCell="{ column, record }">

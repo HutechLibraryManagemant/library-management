@@ -66,12 +66,13 @@ func setup(t *testing.T) *fixture {
 		t.Skip("chưa đặt TEST_DATABASE_URL")
 	}
 	must(t, testDB.Exec(`TRUNCATE users, categories, publishers, authors, books, book_authors, book_copies,
-		readers, library_cards, loans, loan_items, fines, payments, reservations, user_roles RESTART IDENTITY CASCADE`).Error)
+		readers, library_cards, loans, loan_items, fines, payments, reservations, user_roles,
+		borrow_payments, borrow_payment_items RESTART IDENTITY CASCADE`).Error)
 	must(t, testDB.Exec("DELETE FROM roles WHERE NOT is_system").Error)
 	defaults := map[string]string{
 		"reader_min_age": "18", "reader_max_age": "55", "card_valid_months": "6", "max_book_age_years": "8",
 		"max_loans": "5", "loan_days": "14", "max_renewals": "1", "renew_days": "7", "fine_per_day": "1000",
-		"hold_days": "3", "max_reservations": "3",
+		"hold_days": "3", "max_reservations": "3", "borrow_fee": "0",
 	}
 	for k, v := range defaults {
 		must(t, testDB.Exec("UPDATE settings SET value = ? WHERE key = ?", v, k).Error)
@@ -83,7 +84,7 @@ func setup(t *testing.T) *fixture {
 	perms := NewPermissionService(users)
 	f := &fixture{
 		ctx: context.Background(), users: users, perms: perms,
-		catalog: &CatalogService{base}, readers: &ReaderService{base}, loans: &LoanService{base},
+		catalog: &CatalogService{base}, readers: &ReaderService{base}, loans: &LoanService{base, testVNPay},
 		fines: &FineService{base}, me: &MeService{base}, reports: &ReportService{base},
 		settings: &SettingService{base}, staff: &StaffService{base, perms}, roles: &RoleService{base, perms},
 	}
@@ -630,5 +631,38 @@ func TestReportsAndDashboard(t *testing.T) {
 	must(t, err)
 	if len(byCat) != 1 || byCat[0].Loans != 2 {
 		t.Fatalf("theo thể loại = %+v", byCat)
+	}
+}
+
+// Trang giới thiệu: số liệu, quy định lấy từ settings, số đầu sách theo thể loại; sách mới lên trước
+func TestLibraryInfoAndNewestBooks(t *testing.T) {
+	f := setup(t)
+	f.book(t, "An", 50000, 2)
+	f.book(t, "Bình", 60000, 1)
+	other, err := f.catalog.SaveNamed(f.ctx, "categories", 0, NamedInput{Name: "Văn học"})
+	must(t, err)
+
+	info, err := f.catalog.LibraryInfo(f.ctx)
+	must(t, err)
+	if info.Stats.Titles != 2 || info.Stats.Copies != 3 || info.Stats.Available != 3 {
+		t.Fatalf("stats = %+v", info.Stats)
+	}
+	if info.Rules.LoanDays != 14 || info.Rules.MaxLoans != 5 || info.Rules.FinePerDay != 1000 {
+		t.Fatalf("rules = %+v", info.Rules)
+	}
+	titles := map[int64]int{}
+	for _, c := range info.Categories {
+		titles[c.ID] = c.Titles
+	}
+	if titles[f.categoryID] != 2 || titles[other.ID] != 0 {
+		t.Fatalf("categories = %+v", info.Categories)
+	}
+
+	byName, err := f.catalog.SearchBooks(f.ctx, BookFilter{}, NewPage(1, 10))
+	must(t, err)
+	newest, err := f.catalog.SearchBooks(f.ctx, BookFilter{Newest: true}, NewPage(1, 10))
+	must(t, err)
+	if byName.Data[0].Title != "An" || newest.Data[0].Title != "Bình" {
+		t.Fatalf("thứ tự: theo tên %q, mới nhất %q", byName.Data[0].Title, newest.Data[0].Title)
 	}
 }

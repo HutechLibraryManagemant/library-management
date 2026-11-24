@@ -5,7 +5,8 @@
  * Vben đã khai báo thấp hơn utilities (internal/tailwind-config/src/theme.css) — để class
  * Tailwind đặt trên component antd có hiệu lực như bình thường.
  */
-const MARK = 'data-css-hash';
+/** style của antd (cssinjs) và của bộ icon (`.anticon { color: inherit }`, nếu không bọc sẽ đè màu icon của Alert, Result, message) */
+const SELECTOR = 'style[data-css-hash], style[vc-icon-key]';
 /**
  * antd chèn style lên đầu <head>, trước câu khai báo thứ tự layer của Vben; nếu chỉ bọc
  * `@layer ant{}` thì layer ant xuất hiện trước nên bị xếp thấp nhất (thua cả preflight).
@@ -22,14 +23,14 @@ function wrap(el: HTMLStyleElement) {
 }
 
 export function layerAntdStyles() {
-  for (const el of document.querySelectorAll<HTMLStyleElement>(`style[${MARK}]`)) wrap(el);
+  for (const el of document.querySelectorAll<HTMLStyleElement>(SELECTOR)) wrap(el);
 
   new MutationObserver((records) => {
     for (const record of records) {
       const nodes = record.type === 'childList' ? [...record.addedNodes, record.target] : [record.target];
       for (const node of nodes) {
         const el = node instanceof HTMLStyleElement ? node : node.parentElement;
-        if (el instanceof HTMLStyleElement && el.hasAttribute(MARK)) wrap(el);
+        if (el instanceof HTMLStyleElement && el.matches(SELECTOR)) wrap(el);
       }
     }
   }).observe(document.head, { characterData: true, childList: true, subtree: true });

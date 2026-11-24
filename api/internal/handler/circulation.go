@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"log"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -75,8 +78,54 @@ func (h *Handler) Borrow(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
+	in.ClientIP = c.ClientIP()
 	res, err := h.Loans.Borrow(c.Request.Context(), in, userID(c))
 	reply(c, res, err, http.StatusCreated)
+}
+
+// ---------- Thu phí mượn qua VNPay (YC16) ----------
+
+// GetBorrowPayment: GET /admin/borrow-payments/:id — quầy hỏi định kỳ xem độc giả đã trả chưa.
+func (h *Handler) GetBorrowPayment(c *gin.Context) {
+	id, ok := idParam(c, "id")
+	if !ok {
+		return
+	}
+	res, err := h.Loans.GetBorrowPayment(c.Request.Context(), id)
+	reply(c, res, err)
+}
+
+func (h *Handler) CancelBorrowPayment(c *gin.Context) {
+	id, ok := idParam(c, "id")
+	if !ok {
+		return
+	}
+	reply(c, nil, h.Loans.CancelBorrowPayment(c.Request.Context(), id), http.StatusNoContent)
+}
+
+// VNPayIPN: VNPay gọi từ server của họ để báo kết quả; trả lời theo định dạng VNPay quy định.
+func (h *Handler) VNPayIPN(c *gin.Context) {
+	out, err := h.Loans.ConfirmVNPay(c.Request.Context(), c.Request.URL.Query())
+	if err != nil {
+		log.Printf("VNPay IPN: %v", err)
+	}
+	c.JSON(http.StatusOK, gin.H{"RspCode": out.Code, "Message": out.Message})
+}
+
+// VNPayReturn: VNPay chuyển trình duyệt của người trả về đây. Xử lý như IPN (phòng khi IPN
+// không tới được, vd. chạy ở máy cá nhân) rồi chuyển sang trang kết quả của giao diện.
+func (h *Handler) VNPayReturn(c *gin.Context) {
+	out, err := h.Loans.ConfirmVNPay(c.Request.Context(), c.Request.URL.Query())
+	if err != nil {
+		log.Printf("VNPay return: %v", err)
+	}
+	q := url.Values{"status": {out.Status}}
+	if out.Status == "" {
+		q.Set("status", "invalid")
+	} else {
+		q.Set("amount", strconv.Itoa(out.Amount))
+	}
+	c.Redirect(http.StatusFound, "/thanh-toan/ket-qua?"+q.Encode())
 }
 
 // ReturnLookup: GET /admin/returns/lookup?barcode= — lượt mượn đang mở và phạt trễ dự tính.

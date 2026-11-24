@@ -93,6 +93,8 @@ export interface CreatedReader {
 export interface Eligibility {
   reader: ReaderRow
   max_loans: number
+  /** QĐ9: phí mượn mỗi cuốn, 0 = không thu */
+  borrow_fee: number
   problems: string[]
 }
 
@@ -113,6 +115,20 @@ export interface LoanResult {
   card_no: string
   borrowed_at: string
   items: { item_id: number; barcode: string; title: string; due_date: string }[]
+  /** Có khi phải thu phí mượn: phiếu mượn chỉ lập sau khi độc giả trả qua VNPay */
+  payment?: BorrowPayment
+}
+
+export type BorrowPaymentStatus = 'cancelled' | 'expired' | 'failed' | 'paid' | 'pending'
+
+export interface BorrowPayment {
+  id: number
+  status: BorrowPaymentStatus
+  amount: number
+  pay_url: string
+  expires_at: string
+  /** phiếu mượn, có khi đã trả */
+  loan?: LoanResult
 }
 
 export interface OpenLoanItem {
@@ -264,3 +280,24 @@ export interface RoleRow {
   user_count: number
   permissions: string[]
 }
+
+/** GET /library: số liệu công khai và quy định mượn cho trang giới thiệu */
+export interface LibraryInfo {
+  stats: { titles: number; copies: number; available: number; readers: number }
+  rules: {
+    reader_min_age: number
+    reader_max_age: number
+    card_valid_months: number
+    max_loans: number
+    loan_days: number
+    max_renewals: number
+    renew_days: number
+    fine_per_day: number
+    hold_days: number
+    max_reservations: number
+    /** QĐ9: phí mượn mỗi cuốn, 0 = không thu */
+    borrow_fee: number
+  }
+  categories: { id: number; name: string; titles: number }[]
+}
+
