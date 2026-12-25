@@ -11,6 +11,7 @@ import { Alert, Button, Card, Descriptions, DescriptionsItem, message, Spin } fr
 
 import { errorMessage, meApi, publicApi } from '#/api';
 import BookCover from '#/components/book-cover.vue';
+import { useCompact } from '#/composables/use-compact';
 import { useAuthStore } from '#/store';
 import { formatMoney } from '#/utils/format';
 
@@ -25,6 +26,7 @@ const book = ref<BookDetail | null>(null);
 const mine = ref<null | ReservationRow>(null);
 const error = ref('');
 const reserving = ref(false);
+const compact = useCompact();
 
 const loggedIn = computed(() => Boolean(accessStore.accessToken));
 const available = computed(() => (book.value?.available_copies ?? 0) > 0);
@@ -58,24 +60,27 @@ onMounted(load);
 </script>
 
 <template>
-  <RouterLink :to="{ name: 'Search' }" class="mb-8 inline-flex items-center gap-1.5 text-sm !text-muted-foreground hover:!text-foreground">
+  <RouterLink :to="{ name: 'Search' }" class="mb-8 hidden items-center gap-1.5 text-sm !text-muted-foreground hover:!text-foreground md:inline-flex">
     <ArrowLeft class="size-4" />
     Về tra cứu
   </RouterLink>
 
   <Alert v-if="error" :message="error" class="max-w-xl" show-icon type="error" />
 
-  <article v-else-if="book" class="grid gap-10 md:grid-cols-[15rem_minmax(0,1fr)] lg:gap-14">
-    <BookCover :author="book.authors" :title="book.title" :tone="book.category_id" class="w-44 md:w-full" />
+  <article v-else-if="book" class="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 lg:gap-14">
+    <BookCover :author="book.authors" :title="book.title" :tone="book.category_id" />
 
-    <div class="max-w-2xl min-w-0">
+    <!-- Điện thoại: tên sách cạnh bìa, phần còn lại rộng hết trang (contents để con tham gia lưới ngoài) -->
+    <div class="max-w-2xl min-w-0 max-md:contents">
+      <div>
       <RouterLink :to="{ name: 'Search', query: { category_id: book.category_id } }" class="text-sm font-medium">
         {{ book.category_name }}
       </RouterLink>
-      <h1 class="mt-2 font-serif text-4xl leading-tight font-semibold tracking-tight text-balance">{{ book.title }}</h1>
-      <p class="mt-2 text-lg text-muted-foreground">{{ book.authors || 'Chưa rõ tác giả' }}</p>
+      <h1 class="mt-2 font-serif text-2xl leading-tight font-semibold tracking-tight text-balance md:text-4xl">{{ book.title }}</h1>
+      <p class="mt-2 text-muted-foreground md:text-lg">{{ book.authors || 'Chưa rõ tác giả' }}</p>
+      </div>
 
-      <Card :class="available ? 'border-primary/40 bg-primary/5' : 'bg-muted/40'" class="mt-8" size="small">
+      <Card :class="available ? 'border-primary/40 bg-primary/5' : 'bg-muted/40'" class="col-span-2 mt-5 md:mt-8" size="small">
         <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div class="min-w-0 flex-1">
             <div class="text-base font-medium">
@@ -92,7 +97,10 @@ onMounted(load);
               </template>
             </div>
           </div>
-          <template v-if="!mine && !available">
+          <div
+            v-if="!mine && !available && (authStore.can('self:reserve') || !loggedIn)"
+            class="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[220] max-md:flex max-md:border-t max-md:border-border max-md:bg-card max-md:px-4 max-md:py-3 max-md:[&>.ant-btn]:h-12 max-md:[&>.ant-btn]:flex-1"
+          >
             <Button v-if="authStore.can('self:reserve')" :loading="reserving" type="primary" @click="reserve">
               <template #icon><BookmarkPlus class="mr-1 inline size-4" /></template>
               Đặt giữ sách này
@@ -100,15 +108,21 @@ onMounted(load);
             <Button v-else-if="!loggedIn" @click="router.push({ name: 'Login', query: { redirect: route.fullPath } })">
               Đăng nhập để đặt giữ
             </Button>
-          </template>
+          </div>
         </div>
       </Card>
 
-      <p v-if="book.description" class="mt-8 font-serif text-[1.0625rem] leading-relaxed whitespace-pre-line">
+      <p v-if="book.description" class="col-span-2 mt-6 font-serif text-[1.0625rem] leading-relaxed whitespace-pre-line md:mt-8">
         {{ book.description }}
       </p>
 
-      <Descriptions :column="{ xs: 1, sm: 2, md: 3 }" class="mt-8" layout="vertical" size="small">
+      <Descriptions
+        :bordered="compact"
+        :column="compact ? 1 : 3"
+        :layout="compact ? 'horizontal' : 'vertical'"
+        class="col-span-2 mt-6 md:mt-8"
+        size="small"
+      >
         <DescriptionsItem label="Nhà xuất bản">{{ book.publisher_name ?? '—' }}</DescriptionsItem>
         <DescriptionsItem label="Năm xuất bản">{{ book.publish_year }}</DescriptionsItem>
         <DescriptionsItem label="Số trang">{{ book.pages ?? '—' }}</DescriptionsItem>

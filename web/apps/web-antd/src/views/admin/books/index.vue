@@ -2,14 +2,20 @@
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { BookSummary } from '#/types/models';
 
-import { Page, useVbenModal } from '@vben/common-ui';
+import { ref } from 'vue';
 
-import { Plus } from '@lucide/vue';
-import { Button, message, Popconfirm } from 'ant-design-vue';
+import { confirm, Page, useVbenModal } from '@vben/common-ui';
+
+import { Ellipsis, Plus } from '@lucide/vue';
+import { Button, Dropdown, Menu, MenuItem, message, Popconfirm, Tag } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { adminApi } from '#/api';
 import BookCover from '#/components/book-cover.vue';
+import BookLine from '#/components/book-line.vue';
+import CardList from '#/components/card-list.vue';
+import TopAction from '#/components/top-action.vue';
+import { useCompact } from '#/composables/use-compact';
 
 import BookFormModalContent from './book-form-modal.vue';
 import CopiesModalContent from './copies-modal.vue';
@@ -67,16 +73,80 @@ function openCopies(b: BookSummary) {
   copiesApi.setData({ id: b.id, title: b.title }).open();
 }
 
+// Màn hình hẹp: mỗi đầu sách một thẻ
+const compact = useCompact();
+const list = ref<{ reload: () => Promise<void> }>();
+
+async function queryCards(params: { page: number; page_size: number; q?: string }) {
+  const r = await adminApi.books(params);
+  return { items: r.data, total: r.meta.total };
+}
+
+async function refresh() {
+  await (compact.value ? list.value?.reload() : gridApi.query());
+}
+
+async function confirmRemove(b: BookSummary) {
+  try {
+    await confirm(`Xóa “${b.title}”. Chỉ xóa được đầu sách chưa nhập cuốn nào.`, 'Xóa đầu sách?', { confirmText: 'Xóa' });
+  } catch {
+    return; // bấm Hủy
+  }
+  await remove(b);
+}
+
 async function remove(b: BookSummary) {
   await adminApi.deleteBook(b.id);
   message.success(`Đã xóa "${b.title}"`);
-  await gridApi.query();
+  await refresh();
 }
 </script>
 
 <template>
-  <Page auto-content-height>
+  <Page :auto-content-height="!compact">
+    <template v-if="compact">
+      <TopAction>
+        <Button type="primary" @click="openForm(null)">
+          <template #icon><Plus class="mr-1 inline size-4" /></template>
+          Thêm
+        </Button>
+      </TopAction>
+      <CardList
+        ref="list"
+        :page-size="20"
+        :query="queryCards"
+        empty="Chưa có đầu sách phù hợp."
+        placeholder="Tên sách, tác giả, thể loại, ISBN"
+        unit="đầu sách"
+      >
+        <template #default="{ item }">
+          <BookLine :title="item.title" :tone="item.category_id">
+            <div>{{ item.authors || 'Chưa rõ tác giả' }}</div>
+            <div>{{ item.category_name }}, {{ item.publish_year }}</div>
+          </BookLine>
+          <div class="mt-3 flex items-center gap-2 border-t border-border pt-3">
+            <Tag :color="item.available_copies > 0 ? 'success' : 'warning'" class="!mr-auto">
+              {{ item.available_copies > 0 ? 'Sẵn sàng' : 'Đang hết,' }} {{ item.available_copies }} / {{ item.total_copies }}
+            </Tag>
+            <Button @click="openCopies(item)">Cuốn sách</Button>
+            <Dropdown :trigger="['click']" placement="bottomRight">
+              <Button :aria-label="`Việc khác với ${item.title}`">
+                <template #icon><Ellipsis class="inline size-5" /></template>
+              </Button>
+              <template #overlay>
+                <Menu>
+                  <MenuItem key="edit" class="!min-w-36 !py-2.5" @click="openForm(item.id)">Sửa</MenuItem>
+                  <MenuItem key="remove" class="!py-2.5" danger @click="confirmRemove(item)">Xóa</MenuItem>
+                </Menu>
+              </template>
+            </Dropdown>
+          </div>
+        </template>
+      </CardList>
+    </template>
+
     <Grid
+      v-else
       table-title="Đầu sách"
       table-title-help="Đầu sách và các cuốn sách của thư viện (QĐ2: chỉ nhận sách xuất bản trong số năm quy định)."
     >
@@ -118,7 +188,7 @@ async function remove(b: BookSummary) {
       </template>
     </Grid>
 
-    <BookFormModal @saved="gridApi.query()" />
-    <CopiesModal @changed="gridApi.query()" />
+    <BookFormModal @saved="refresh" />
+    <CopiesModal @changed="refresh" />
   </Page>
 </template>

@@ -20,12 +20,16 @@ import {
   ListItem,
   ListItemMeta,
   message,
+  Segmented,
   Select,
   Table,
   Tag,
 } from 'ant-design-vue';
 
 import { adminApi, errorMessage } from '#/api';
+import ActionBar from '#/components/action-bar.vue';
+import Cards from '#/components/cards.vue';
+import { useCompact } from '#/composables/use-compact';
 import { useAuthStore } from '#/store';
 import { formatDate, formatMoney, formatThousands, parseThousands, returnCondition } from '#/utils/format';
 
@@ -46,6 +50,7 @@ const rows = ref<Row[]>([]);
 const result = ref<null | ReturnResult>(null);
 const looking = ref(false);
 const saving = ref(false);
+const compact = useCompact();
 
 const columns: TableColumnsType<Row> = [
   { key: 'book', title: 'Sách' },
@@ -67,6 +72,9 @@ function conditionOptions(r: Row) {
     { label: `${returnCondition.lost} (phạt ${formatMoney(r.item.price)})`, value: 'lost' },
   ];
 }
+
+/** Thanh chọn trên màn hình hẹp: nhãn ngắn, tiền phạt đã hiện ngay dưới */
+const conditionTabs = (['normal', 'damaged', 'lost'] as const).map((value) => ({ label: returnCondition[value], value }));
 
 function rowFine(r: Row): number {
   if (r.condition === 'damaged') return r.item.late_fine + (r.damageFee ?? 0);
@@ -171,7 +179,9 @@ async function submit() {
         </FormItem>
       </Form>
 
+      <p v-if="compact && rows.length === 0" class="text-muted-foreground">Chưa quét cuốn nào.</p>
       <Table
+        v-if="!compact"
         :columns="columns"
         :data-source="rows"
         :locale="{ emptyText: 'Chưa quét cuốn nào.' }"
@@ -227,14 +237,52 @@ async function submit() {
         </template>
       </Table>
 
-      <div class="mt-4 flex flex-wrap items-center gap-4">
-        <span>
-          Tổng phạt dự tính: <strong class="tabular-nums">{{ formatMoney(total) }}</strong>
+      <ActionBar class="mt-4 flex flex-wrap items-center gap-4">
+        <span class="max-lg:flex max-lg:w-full max-lg:justify-between max-lg:gap-2 md:w-auto">
+          Tổng phạt dự tính<template v-if="!compact">: </template>
+          <strong class="tabular-nums">{{ formatMoney(total) }}</strong>
         </span>
         <Button :disabled="!valid" :loading="saving" type="primary" @click="submit">
           Xác nhận trả ({{ rows.length }} cuốn)
         </Button>
-      </div>
+      </ActionBar>
     </Card>
+
+    <Cards v-if="compact && rows.length" v-slot="{ index, item: r }" :items="rows" :row-key="rowKey" class="mt-3" empty="">
+      <div class="flex items-start gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="text-base leading-snug font-semibold">{{ r.item.title }}</div>
+          <div class="text-sm text-muted-foreground">
+            <span class="font-mono">{{ r.item.barcode }}</span>, {{ r.item.reader_name }}
+          </div>
+          <div class="text-sm text-muted-foreground">
+            Hạn trả {{ formatDate(r.item.due_date) }}
+            <Tag v-if="r.item.days_late > 0" class="ml-1" color="error">Trễ {{ r.item.days_late }} ngày</Tag>
+          </div>
+        </div>
+        <Button :aria-label="`Bỏ ${r.item.title} khỏi danh sách`" danger type="text" @click="rows.splice(index, 1)">
+          <template #icon><Trash2 class="inline size-5" /></template>
+        </Button>
+      </div>
+      <Segmented v-model:value="r.condition" :options="conditionTabs" aria-label="Tình trạng" block class="mt-3" />
+      <InputNumber
+        v-if="r.condition === 'damaged'"
+        :value="r.damageFee ?? undefined"
+        :formatter="formatThousands"
+        :min="1"
+        :parser="parseThousands"
+        :precision="0"
+        :step="1000"
+        aria-label="Tiền phạt hư"
+        class="mt-3 !w-full"
+        inputmode="numeric"
+        placeholder="Tiền phạt hư (đồng)"
+        @update:value="(v) => (r.damageFee = v as null | number)"
+      />
+      <div class="mt-3 flex justify-between gap-2">
+        <span class="text-muted-foreground">Tiền phạt</span>
+        <strong class="tabular-nums">{{ formatMoney(rowFine(r)) }}</strong>
+      </div>
+    </Cards>
   </Page>
 </template>

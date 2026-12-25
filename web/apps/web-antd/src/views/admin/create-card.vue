@@ -11,6 +11,8 @@ import { Alert, Button, Card, Descriptions, DescriptionsItem } from 'ant-design-
 
 import { useVbenForm, z } from '#/adapter/form';
 import { adminApi, errorMessage } from '#/api';
+import ActionBar from '#/components/action-bar.vue';
+import { useCompact } from '#/composables/use-compact';
 import { useAuthStore } from '#/store';
 import { formatDate } from '#/utils/format';
 
@@ -22,6 +24,7 @@ const authStore = useAuthStore();
 const created = ref<CreatedReader | null>(null);
 const error = ref('');
 const saving = ref(false);
+const compact = useCompact();
 
 const [Form, formApi] = useVbenForm({
   commonConfig: { componentProps: { class: 'w-full' } },
@@ -152,12 +155,12 @@ function toReaders() {
     <Card v-else class="max-w-xl">
       <Form />
       <Alert v-if="error" :message="error" class="mb-4" show-icon type="error" />
-      <div class="flex gap-2">
+      <ActionBar class="flex gap-2">
         <Button :loading="saving" type="primary" @click="submit">
           {{ saving ? 'Đang lập thẻ…' : 'Lập thẻ' }}
         </Button>
-        <Button v-if="authStore.can('reader:read')" type="text" @click="toReaders">Hủy</Button>
-      </div>
+        <Button v-if="!compact && authStore.can('reader:read')" type="text" @click="toReaders">Hủy</Button>
+      </ActionBar>
     </Card>
   </Page>
 </template>

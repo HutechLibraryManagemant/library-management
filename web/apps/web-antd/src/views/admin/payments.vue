@@ -27,6 +27,10 @@ import {
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { adminApi, errorMessage } from '#/api';
+import ActionBar from '#/components/action-bar.vue';
+import CardList from '#/components/card-list.vue';
+import Cards from '#/components/cards.vue';
+import { useCompact } from '#/composables/use-compact';
 import { fineReason, formatDate, formatDateTime, formatMoney, formatThousands, parseThousands } from '#/utils/format';
 
 defineOptions({ name: 'AdminPayments' });
@@ -39,6 +43,7 @@ const amount = ref<number>();
 const cardError = ref('');
 const checking = ref(false);
 const saving = ref(false);
+const compact = useCompact();
 
 const canCollect = computed(
   () => info.value !== null && !!amount.value && amount.value >= 1 && amount.value <= info.value.debt,
@@ -85,6 +90,12 @@ const gridOptions: VxeTableGridOptions<PaymentRow> = {
 
 const [Grid, gridApi] = useVbenVxeGrid<PaymentRow>({ gridOptions });
 
+/** Phiếu thu gần đây trên màn hình hẹp, chỉ hiện khi chưa tra nợ ai */
+async function queryRecent(p: { page: number; page_size: number }) {
+  const r = await adminApi.payments(p.page, p.page_size);
+  return { items: r.data, total: r.meta.total };
+}
+
 async function lookup() {
   cardError.value = '';
   info.value = null;
@@ -108,7 +119,7 @@ async function collect() {
     info.value = await adminApi.collect(info.value.reader.id, paid);
     message.success(`Đã thu ${formatMoney(paid)}, còn nợ ${formatMoney(info.value.debt)}`);
     amount.value = info.value.debt;
-    await gridApi.reload();
+    if (!compact.value) await gridApi.reload();
   } finally {
     saving.value = false;
   }
@@ -124,7 +135,7 @@ onMounted(async () => {
   <Page description="Tra số nợ theo số thẻ rồi lập phiếu thu." title="Thu tiền phạt">
     <Row :gutter="[16, 16]">
       <Col :lg="10" :xl="8" :xs="24">
-        <Card title="Lập phiếu thu">
+        <Card :title="compact ? undefined : 'Lập phiếu thu'">
           <Form layout="vertical" @submit.prevent>
             <FormItem
               :help="cardError || undefined"
@@ -144,7 +155,16 @@ onMounted(async () => {
           </Form>
 
           <template v-if="info">
-            <Descriptions :column="1" bordered size="small">
+            <div v-if="compact">
+              <div class="text-muted-foreground">{{ info.reader.full_name }} còn nợ</div>
+              <div :class="{ 'text-destructive': info.debt > 0 }" class="text-3xl font-semibold tabular-nums">
+                {{ formatMoney(info.debt) }}
+              </div>
+              <div class="text-sm text-muted-foreground">
+                Tổng phạt {{ formatMoney(info.total_fines) }}, đã nộp {{ formatMoney(info.total_paid) }}
+              </div>
+            </div>
+            <Descriptions v-else :column="1" bordered size="small">
               <DescriptionsItem label="Độc giả">
                 <span class="font-medium">{{ info.reader.full_name }}</span>
               </DescriptionsItem>
@@ -156,7 +176,7 @@ onMounted(async () => {
             </Descriptions>
 
             <Form v-if="info.debt > 0" class="mt-4" layout="vertical" @submit.prevent="collect">
-              <FormItem extra="Thu một phần hoặc toàn bộ, tối đa bằng số nợ." label="Số tiền thu (đồng)">
+              <FormItem :class="{ '!mb-0': compact }" extra="Thu một phần hoặc toàn bộ, tối đa bằng số nợ." label="Số tiền thu (đồng)">
                 <InputNumber
                   v-model:value="amount"
                   :formatter="formatThousands"
@@ -166,9 +186,21 @@ onMounted(async () => {
                   :precision="0"
                   :step="1000"
                   class="w-full"
+                  inputmode="numeric"
                 />
               </FormItem>
-              <Button :disabled="!canCollect" :loading="saving" html-type="submit" type="primary">Lập phiếu thu</Button>
+              <!-- Thanh nút của màn hình hẹp nằm ngoài form nên gọi collect trực tiếp -->
+              <ActionBar>
+                <Button
+                  :disabled="!canCollect"
+                  :html-type="compact ? 'button' : 'submit'"
+                  :loading="saving"
+                  type="primary"
+                  @click="compact && collect()"
+                >
+                  {{ compact && amount ? `Lập phiếu thu ${formatMoney(amount)}` : 'Lập phiếu thu' }}
+                </Button>
+              </ActionBar>
             </Form>
             <p v-else class="mt-4 text-muted-foreground">Độc giả không còn nợ.</p>
           </template>
@@ -176,7 +208,46 @@ onMounted(async () => {
       </Col>
 
       <Col :lg="14" :xl="16" :xs="24">
-        <div class="grid gap-4">
+        <template v-if="compact">
+          <template v-if="info">
+            <h2 class="mb-2 text-base font-semibold">Phiếu phạt</h2>
+            <Cards v-slot="{ item }" :items="info.fines" empty="Chưa có phiếu phạt." row-key="id">
+              <div class="flex items-center gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="text-base font-semibold">{{ fineReason[item.reason] }}</div>
+                  <div class="text-sm text-muted-foreground">{{ item.title }}, {{ formatDate(item.created_at) }}</div>
+                </div>
+                <div class="text-base font-semibold tabular-nums">{{ formatMoney(item.amount) }}</div>
+              </div>
+            </Cards>
+            <h2 class="mt-2 mb-2 text-base font-semibold">Phiếu thu</h2>
+            <Cards v-slot="{ item }" :items="info.payments" empty="Chưa có phiếu thu." row-key="id">
+              <div class="flex items-center gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="text-base font-semibold">Đã thu</div>
+                  <div class="text-sm text-muted-foreground">{{ item.collected_by }}, {{ formatDate(item.created_at) }}</div>
+                </div>
+                <div class="text-base font-semibold tabular-nums">{{ formatMoney(item.amount) }}</div>
+              </div>
+            </Cards>
+          </template>
+          <template v-else>
+            <h2 class="mb-2 text-base font-semibold">Phiếu thu gần đây</h2>
+            <CardList v-slot="{ item }" :page-size="10" :query="queryRecent" empty="Chưa có phiếu thu.">
+              <div class="flex items-center gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="text-base font-semibold">{{ item.reader_name }}</div>
+                  <div class="text-sm text-muted-foreground">
+                    {{ item.card_no }}, {{ formatDateTime(item.created_at) }}
+                  </div>
+                  <div class="text-sm text-muted-foreground">{{ item.collected_by }} thu</div>
+                </div>
+                <div class="text-base font-semibold tabular-nums">{{ formatMoney(item.amount) }}</div>
+              </div>
+            </CardList>
+          </template>
+        </template>
+        <div v-else class="grid gap-4">
           <Card v-if="info" :title="`Phiếu phạt của ${info.reader.full_name}`">
             <template #extra>
               <span class="text-muted-foreground">

@@ -85,7 +85,7 @@ Hệ thống có 17 yêu cầu chức năng, 12 ở mức "Phải có"; mọi co
 
 - **Bảo mật:** mật khẩu băm bcrypt; JWT nằm trong cookie `httpOnly`, `SameSite=Lax`, hết hạn sau 8 giờ, chỉ chứa user id. Backend kiểm tra mã quyền ở mọi API `/me/*` và `/admin/*`; quyền nạp từ CSDL nên thu hồi quyền có hiệu lực ngay ở request kế tiếp, không chờ token hết hạn.
 - **Toàn vẹn:** mượn và trả chạy trong một transaction, khóa dòng cuốn sách (`SELECT … FOR UPDATE`) để hai quầy không cho mượn cùng một cuốn.
-- **Giao diện:** tiếng Việt; khu quản trị tối ưu cho desktop, khu độc giả dùng được trên điện thoại; có chế độ tối của Vben.
+- **Giao diện:** tiếng Việt; cả khu độc giả lẫn khu quản trị dùng được trên điện thoại, máy tính bảng và máy tính (mục 9.6); có chế độ tối của Vben.
 - **Bảo trì:** chia lớp handler → service → repository; quy định nằm ở service nên test được bằng `go test` mà không cần giao diện. Code chỉ kiểm mã quyền, không kiểm tên vai trò, nên thêm vai trò mới không phải sửa code.
 
 ## 3. Sơ đồ use case
@@ -260,12 +260,14 @@ web/
         │   ├── routes/static.ts        # khu độc giả /, /books/:id, /me; /doi-mat-khau
         │   ├── routes/modules/admin.ts # trang quản trị, meta.authority = mã quyền
         │   ├── access.ts               # lọc route theo quyền, dựng menu
+        │   ├── nav.ts                  # thanh điều hướng và trang Menu trên màn hình hẹp, lọc theo quyền
         │   └── guard.ts                # đăng nhập, mật khẩu tạm, admin:access, meta.authority
         ├── layouts/                    # basic (khung Vben), reader, auth
         ├── store/auth.ts               # đăng nhập bằng cookie, nạp /auth/me, can()
         ├── api/                        # request.ts (RequestClient) + auth.ts, library.ts
         ├── views/                      # reader/, admin/, _core/ (đăng nhập, đổi mật khẩu, 403, 404)
-        ├── components/                 # book-cover, brand-mark
+        ├── components/                 # book-cover, brand-mark; nav-bar, cards, card-list, action-bar… cho màn hình hẹp
+        ├── composables/                # use-compact: màn hình dưới 1024px
         ├── types/                      # Permission, Book, Reader, Loan… khớp DTO của Go
         └── utils/                      # format.ts, antd-layer.ts
 ```
@@ -751,6 +753,7 @@ flowchart LR
 | Quy định | `/admin/settings` | `setting:read` (nút Lưu cần `setting:update`) | VbenForm (InputNumber) |
 | Nhân viên | `/admin/staff` | `user:manage` (cột Vai trò cần `role:manage`) | VbenVxeGrid, VbenModal + VbenForm, Checkbox chọn vai trò, Popconfirm |
 | Vai trò & quyền | `/admin/roles` | `role:manage` | List vai trò, VbenForm, ma trận Checkbox theo module, Popconfirm |
+| Menu (màn hình dưới 1024px) | `/admin/menu` | `admin:access` | Card theo nhóm: các trang không nằm trên thanh điều hướng, đổi mật khẩu, đăng xuất |
 
 ### 9.1. Màn hình Lập thẻ độc giả (`/admin/readers/new`)
 
@@ -804,6 +807,18 @@ Kiểm tra ở màn hình chỉ để báo sớm; server kiểm tra lại toàn 
 | Ma trận quyền | Checkbox nhóm theo module | Tick/bỏ tick quyền của vai trò đang chọn; vai trò `admin` hiện toàn bộ ô bị khóa |
 | Nút Lưu | Button | PUT `/admin/roles/:id` với tên + danh sách mã quyền; server xóa cache quyền |
 | Nút Xóa vai trò | AlertDialog | Ẩn với vai trò hệ thống; vai trò còn người giữ → `ROLE_IN_USE` |
+
+### 9.6. Màn hình hẹp (điện thoại, máy tính bảng)
+
+Dưới 1024px (`useCompact()`), khu quản trị đổi khung và cách hiện dữ liệu; nghiệp vụ, API và quyền giữ nguyên:
+
+| Phần | Điện thoại (dưới 768px) | Máy tính bảng (768–1023px) | Máy tính (từ 1024px) |
+| --- | --- | --- | --- |
+| Điều hướng | Thanh dưới: Tổng quan, tối đa 3 trang theo quyền, Menu | Thanh dọc bên trái, cùng các mục | Sidebar, tab, breadcrumb của Vben |
+| Danh sách | Mỗi dòng một thẻ, 1 cột | Thẻ, 2 cột | Bảng |
+| Nút chính (Lập phiếu mượn, Xác nhận trả, Lưu…) | Cố định ở cuối màn hình | Cố định ở cuối màn hình | Nằm trong trang |
+
+Khu độc giả có thanh dưới (Trang chủ, Tra cứu, Tài khoản) khi dưới 768px. Nút và ô nhập cao từ 44px, chữ trong ô nhập 16px. Xoay máy qua mốc 1024px không mất dữ liệu đang nhập.
 
 ## 10. Thiết kế xử lý: mượn và trả sách
 

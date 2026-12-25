@@ -22,10 +22,11 @@ type LoanService struct {
 // ---------- Kiểm tra trước khi cho mượn ----------
 
 type Eligibility struct {
-	Reader    *ReaderRow `json:"reader"`
-	MaxLoans  int        `json:"max_loans"`
-	BorrowFee int        `json:"borrow_fee"`
-	Problems  []string   `json:"problems"`
+	Reader    *ReaderRow  `json:"reader"`
+	MaxLoans  int         `json:"max_loans"`
+	BorrowFee int         `json:"borrow_fee"`
+	DueDate   domain.Date `json:"due_date"` // hạn trả nếu lập phiếu hôm nay
+	Problems  []string    `json:"problems"`
 }
 
 // CheckCard trả hồ sơ độc giả theo số thẻ và các lý do không được mượn (để báo sớm trên màn hình).
@@ -56,22 +57,25 @@ func (s *LoanService) CheckCard(ctx context.Context, cardNo string) (*Eligibilit
 	if st.BorrowFee > 0 && s.VNPay == nil {
 		problems = append(problems, errPaymentNotConfigured.Message)
 	}
-	return &Eligibility{Reader: reader, MaxLoans: st.MaxLoans, BorrowFee: st.BorrowFee, Problems: problems}, nil
+	return &Eligibility{
+		Reader: reader, MaxLoans: st.MaxLoans, BorrowFee: st.BorrowFee, DueDate: today.AddDays(st.LoanDays), Problems: problems,
+	}, nil
 }
 
 type CopyInfo struct {
-	ID        int64   `json:"id"`
-	Barcode   string  `json:"barcode"`
-	Status    string  `json:"status"`
-	BookID    int64   `json:"book_id"`
-	Title     string  `json:"title"`
-	Price     int     `json:"price"`
-	HeldForID *int64  `json:"held_for_reader_id"`
-	HeldFor   *string `json:"held_for"`
+	ID         int64   `json:"id"`
+	Barcode    string  `json:"barcode"`
+	Status     string  `json:"status"`
+	BookID     int64   `json:"book_id"`
+	CategoryID int64   `json:"category_id"`
+	Title      string  `json:"title"`
+	Price      int     `json:"price"`
+	HeldForID  *int64  `json:"held_for_reader_id"`
+	HeldFor    *string `json:"held_for"`
 }
 
 const copySelect = `
-SELECT bc.id, bc.barcode, bc.status, bc.book_id, b.title, b.price,
+SELECT bc.id, bc.barcode, bc.status, bc.book_id, b.category_id, b.title, b.price,
        rs.reader_id AS held_for_id, u.full_name AS held_for
 FROM book_copies bc
 JOIN books b ON b.id = bc.book_id

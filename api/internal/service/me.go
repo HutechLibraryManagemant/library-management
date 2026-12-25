@@ -29,6 +29,7 @@ func (s *MeService) Card(ctx context.Context, userID int64) (*ReaderRow, error) 
 type MyLoanItem struct {
 	ItemID          int64       `json:"item_id"`
 	BookID          int64       `json:"book_id"`
+	CategoryID      int64       `json:"category_id"`
 	Title           string      `json:"title"`
 	Barcode         string      `json:"barcode"`
 	BorrowedAt      time.Time   `json:"borrowed_at"`
@@ -58,7 +59,7 @@ func (s *MeService) Loans(ctx context.Context, userID int64, status string) ([]M
 	}
 	items := []MyLoanItem{}
 	if err := db.Raw(`
-		SELECT li.id AS item_id, b.id AS book_id, b.title, bc.barcode, l.borrowed_at, li.due_date, li.returned_at,
+		SELECT li.id AS item_id, b.id AS book_id, b.category_id, b.title, bc.barcode, l.borrowed_at, li.due_date, li.returned_at,
 		       li.renew_count, li.return_condition,
 		       (SELECT count(*) FROM reservations rs WHERE rs.book_id = b.id AND rs.status = 'waiting'
 		        AND rs.reader_id <> l.reader_id) AS others_waiting
@@ -103,7 +104,7 @@ func (s *MeService) Renew(ctx context.Context, userID, itemID int64) (*MyLoanIte
 			return err
 		}
 		found, err := scanOne(tx, &out, `
-			SELECT li.id AS item_id, b.id AS book_id, b.title, bc.barcode, l.borrowed_at, li.due_date,
+			SELECT li.id AS item_id, b.id AS book_id, b.category_id, b.title, bc.barcode, l.borrowed_at, li.due_date,
 			       li.returned_at, li.renew_count,
 			       (SELECT count(*) FROM reservations rs WHERE rs.book_id = b.id AND rs.status = 'waiting'
 			        AND rs.reader_id <> l.reader_id) AS others_waiting
@@ -145,6 +146,7 @@ func (s *MeService) Fines(ctx context.Context, userID int64) (*DebtInfo, error) 
 type ReservationRow struct {
 	ID         int64        `json:"id"`
 	BookID     int64        `json:"book_id"`
+	CategoryID int64        `json:"category_id"`
 	Title      string       `json:"title"`
 	Status     string       `json:"status"`
 	CreatedAt  time.Time    `json:"created_at"`
@@ -157,7 +159,7 @@ type ReservationRow struct {
 }
 
 const reservationSelect = `
-SELECT rs.id, rs.book_id, b.title, rs.status, rs.created_at, rs.ready_at, rs.expires_at, bc.barcode,
+SELECT rs.id, rs.book_id, b.category_id, b.title, rs.status, rs.created_at, rs.ready_at, rs.expires_at, bc.barcode,
        CASE WHEN rs.status = 'waiting' THEN
          (SELECT count(*) FROM reservations w WHERE w.book_id = rs.book_id AND w.status = 'waiting'
           AND (w.created_at, w.id) <= (rs.created_at, rs.id))

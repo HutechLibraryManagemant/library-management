@@ -32,6 +32,13 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/dashboard',
   },
   {
+    // Chỉ điện thoại và máy tính bảng dùng (thay cho sidebar), nên không hiện trong sidebar
+    component: () => import('#/views/admin/menu.vue'),
+    meta: { authority: ['admin:access'], hideInMenu: true, hideInTab: true, title: 'Menu' },
+    name: 'AdminMenu',
+    path: '/admin/menu',
+  },
+  {
     children: [
       {
         component: () => import('#/views/admin/borrow.vue'),

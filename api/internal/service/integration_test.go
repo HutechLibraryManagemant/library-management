@@ -397,6 +397,15 @@ func TestTC13Renew(t *testing.T) {
 	must(t, err)
 	item := res.Items[0].ItemID
 
+	// Thẻ sách trên điện thoại cần thể loại (màu bìa); màn hình Cho mượn cần hạn trả trước khi lập phiếu
+	own, err := f.me.Loans(f.ctx, a.UserID, "active")
+	must(t, err)
+	elig, err := f.loans.CheckCard(f.ctx, *a.CardNo)
+	must(t, err)
+	if len(own) != 1 || own[0].CategoryID == 0 || elig.DueDate != res.Items[0].DueDate {
+		t.Fatalf("lượt mượn %+v, hạn trả dự kiến %s, muốn có thể loại và hạn %s", own, elig.DueDate, res.Items[0].DueDate)
+	}
+
 	_, err = f.me.Renew(f.ctx, b.UserID, item)
 	wantCode(t, err, "LOAN_NOT_FOUND") // TC21: không gia hạn được sách của người khác
 

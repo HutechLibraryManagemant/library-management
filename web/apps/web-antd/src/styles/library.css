@@ -23,3 +23,32 @@
   --paper: #e9e3d3;
   --cover-ink: #f3eee2;
 }
+
+/* Điện thoại, máy tính bảng: chữ trong ô nhập từ 16px để iOS không tự phóng to trang khi bấm vào ô */
+@media (width < 1024px) {
+  .ant-input,
+  .ant-input-number-input,
+  .ant-picker-input > input,
+  .ant-select-selector {
+    font-size: 1rem !important;
+  }
+}
+
+/* Thanh chọn: mục rộng theo chữ thay vì chia đều, để nhãn dài không bị cắt */
+.ant-segmented-block .ant-segmented-item {
+  flex: 1 1 auto;
+}
+
+/* Điện thoại: lề trong của thẻ 16px (mặc định 24px) */
+@media (width < 768px) {
+  .ant-card > .ant-card-body:not([style]) {
+    padding: 1rem;
+  }
+}
+
+/* Điện thoại: lịch chọn khoảng ngày xếp hai tháng theo chiều dọc cho vừa màn hình */
+@media (width < 768px) {
+  .ant-picker-range-wrapper .ant-picker-panels {
+    flex-direction: column;
+  }
+}

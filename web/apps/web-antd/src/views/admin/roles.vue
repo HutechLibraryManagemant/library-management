@@ -13,17 +13,23 @@ import {
   Checkbox,
   CheckboxGroup,
   Col,
+  Collapse,
+  CollapsePanel,
   List,
   ListItem,
   ListItemMeta,
   message,
   Popconfirm,
   Row,
+  Switch,
   Tag,
 } from 'ant-design-vue';
 
 import { useVbenForm, z } from '#/adapter/form';
 import { adminApi, errorMessage } from '#/api';
+import ActionBar from '#/components/action-bar.vue';
+import TopAction from '#/components/top-action.vue';
+import { useCompact } from '#/composables/use-compact';
 import { useAuthStore } from '#/store';
 
 defineOptions({ name: 'AdminRoles' });
@@ -37,6 +43,7 @@ const granted = ref<string[]>([]);
 const saveError = ref('');
 const loading = ref(true);
 const saving = ref(false);
+const compact = useCompact();
 
 const selected = computed(() => roles.value.find((r) => r.id === selectedId.value) ?? null);
 const locked = computed(() => selected.value?.code === 'admin');
@@ -46,6 +53,12 @@ const modules = computed(() => {
   for (const p of permissions.value) groups.set(p.module, [...(groups.get(p.module) ?? []), p]);
   return [...groups.entries()];
 });
+
+const grantedIn = (rows: PermissionRow[]) => rows.filter((p) => granted.value.includes(p.code)).length;
+
+function toggle(code: string) {
+  granted.value = granted.value.includes(code) ? granted.value.filter((c) => c !== code) : [...granted.value, code];
+}
 
 const [RoleForm, formApi] = useVbenForm({
   commonConfig: { componentProps: { class: 'w-full' } },
@@ -143,8 +156,27 @@ onMounted(() => load());
       </Button>
     </template>
 
+    <TopAction>
+      <Button type="primary" @click="pick(null)">
+        <template #icon><Plus class="mr-1 inline size-4" /></template>
+        Thêm
+      </Button>
+    </TopAction>
+    <div v-if="compact" aria-label="Chọn vai trò" class="mb-3 flex flex-wrap gap-2" role="group">
+      <Button
+        v-for="r in roles"
+        :key="r.id"
+        :aria-pressed="r.id === selectedId"
+        :type="r.id === selectedId ? 'primary' : 'default'"
+        shape="round"
+        @click="pick(r)"
+      >
+        {{ r.name }}
+      </Button>
+    </div>
+
     <Row :gutter="[16, 16]">
-      <Col :lg="7" :xl="6" :xs="24">
+      <Col v-if="!compact" :lg="7" :xl="6" :xs="24">
         <Card :body-style="{ padding: '8px' }" :loading="loading">
           <List :data-source="roles" :split="false" size="small">
             <template #renderItem="{ item }">
@@ -169,8 +201,11 @@ onMounted(() => load());
         </Card>
       </Col>
 
-      <Col :lg="17" :xl="18" :xs="24">
+      <Col :lg="compact ? 24 : 17" :xl="18" :xs="24">
         <Card :title="selected ? selected.name : 'Vai trò mới'">
+          <template v-if="compact && selected" #extra>
+            <span class="text-sm text-muted-foreground">{{ selected.user_count }} tài khoản đang giữ</span>
+          </template>
           <p class="mb-4 text-muted-foreground">
             <template v-if="locked">Vai trò admin luôn có đủ quyền, không sửa được.</template>
             <template v-else>{{ granted.length }} / {{ permissions.length }} quyền được chọn.</template>
@@ -178,7 +213,27 @@ onMounted(() => load());
 
           <RoleForm />
 
-          <CheckboxGroup v-model:value="granted" :disabled="locked" class="mt-2 w-full">
+          <Collapse v-if="compact" class="mt-2">
+            <CollapsePanel v-for="[module, list] in modules" :key="module" :header="module">
+              <template #extra>
+                <Tag :color="grantedIn(list) ? 'success' : 'default'" class="!mr-0">{{ grantedIn(list) }} / {{ list.length }}</Tag>
+              </template>
+              <div v-for="p in list" :key="p.code" class="flex items-center justify-between gap-3 py-2.5">
+                <div class="min-w-0">
+                  <div>{{ p.name }}</div>
+                  <div class="font-mono text-xs text-muted-foreground">{{ p.code }}</div>
+                </div>
+                <Switch
+                  :aria-label="p.name"
+                  :checked="granted.includes(p.code)"
+                  :disabled="locked"
+                  class="shrink-0"
+                  @change="toggle(p.code)"
+                />
+              </div>
+            </CollapsePanel>
+          </Collapse>
+          <CheckboxGroup v-else v-model:value="granted" :disabled="locked" class="mt-2 w-full">
             <div class="grid w-full gap-4 sm:grid-cols-2">
               <div v-for="[module, list] in modules" :key="module" class="min-w-0 rounded-lg border border-border p-3">
                 <div class="mb-2 font-medium">{{ module }}</div>
@@ -194,7 +249,7 @@ onMounted(() => load());
 
           <Alert v-if="saveError" :message="saveError" class="mt-4" show-icon type="error" />
 
-          <div v-if="!locked" class="mt-4 flex gap-2">
+          <ActionBar v-if="!locked" class="mt-4 flex gap-2">
             <Button :loading="saving" type="primary" @click="save">Lưu vai trò</Button>
             <Popconfirm
               v-if="selected && !selected.is_system"
@@ -205,7 +260,7 @@ onMounted(() => load());
             >
               <Button danger type="text">Xóa vai trò</Button>
             </Popconfirm>
-          </div>
+          </ActionBar>
         </Card>
       </Col>
     </Row>
