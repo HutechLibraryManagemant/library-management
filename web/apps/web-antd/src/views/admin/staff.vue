@@ -8,11 +8,15 @@ import { Page, useVbenModal } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
 import { Plus } from '@lucide/vue';
-import { Alert, Button, CheckboxGroup, Empty, message, Popconfirm, Tag } from 'ant-design-vue';
+import { createReusableTemplate } from '@vueuse/core';
+import { Alert, Avatar, Button, CheckboxGroup, Empty, message, Popconfirm, Tag } from 'ant-design-vue';
 
 import { useVbenForm, z } from '#/adapter/form';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { adminApi, errorMessage } from '#/api';
+import CardList from '#/components/card-list.vue';
+import TopAction from '#/components/top-action.vue';
+import { useCompact } from '#/composables/use-compact';
 import { useAuthStore } from '#/store';
 import { roleLabel } from '#/utils/format';
 
@@ -36,7 +40,27 @@ const roleOptions = computed(() =>
 const isMe = (s: StaffRow) => String(s.id) === userStore.userInfo?.userId;
 const roleName = (code: string) => roleLabel[code] ?? roles.value.find((r) => r.code === code)?.name ?? code;
 
-// ---------- Bảng nhân viên ----------
+// ---------- Bảng nhân viên (màn hình hẹp: mỗi người một thẻ) ----------
+const compact = useCompact();
+const [DefineStaffActions, StaffActions] = createReusableTemplate<{ row: StaffRow }>();
+const actionButton = computed(() => (compact.value ? { class: 'flex-1' } : ({ size: 'small', type: 'link' } as const)));
+const list = ref<{ reload: () => Promise<void> }>();
+
+async function queryStaff() {
+  const rows = await adminApi.staff();
+  return { items: rows, total: rows.length };
+}
+
+async function refresh() {
+  await (compact.value ? list.value?.reload() : gridApi.reload());
+}
+
+/** "Phan Thị Thủy" → "PT" */
+function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  return `${words[0]?.[0] ?? ''}${words.length > 1 ? words.at(-1)?.[0] : ''}`.toUpperCase();
+}
+
 const gridOptions: VxeTableGridOptions<StaffRow> = {
   columns: [
     { align: 'left', field: 'full_name', minWidth: 240, slots: { default: 'staff' }, title: 'Nhân viên' },
@@ -48,10 +72,7 @@ const gridOptions: VxeTableGridOptions<StaffRow> = {
   pagerConfig: { enabled: false },
   proxyConfig: {
     ajax: {
-      query: async () => {
-        const rows = await adminApi.staff();
-        return { items: rows, total: rows.length };
-      },
+      query: queryStaff,
     },
   },
   // Hàng hai dòng (tên + email) cần cao hơn mặc định
@@ -142,7 +163,7 @@ async function createStaff() {
     });
     await createModalApi.close();
     showSecret(res.staff.full_name, res.temp_password);
-    await gridApi.reload();
+    await refresh();
   } catch (error) {
     createError.value = errorMessage(error);
   } finally {
@@ -175,7 +196,7 @@ async function saveRoles() {
     await adminApi.assignRoles(target.id, rolesSelected.value);
     message.success(`Đã cập nhật vai trò của ${target.full_name}`);
     await rolesModalApi.close();
-    await gridApi.reload();
+    await refresh();
     // Quyền của chính mình có thể vừa đổi
     if (isMe(target)) await authStore.fetchUserInfo();
   } finally {
@@ -187,13 +208,13 @@ async function saveRoles() {
 async function resetPassword(s: StaffRow) {
   const res = await adminApi.updateStaff(s.id, { reset_password: true });
   showSecret(s.full_name, res.temp_password ?? '');
-  await gridApi.reload();
+  await refresh();
 }
 
 async function setActive(s: StaffRow, active: boolean) {
   await adminApi.updateStaff(s.id, { is_active: active });
   message.success(active ? `Đã mở khóa ${s.full_name}` : `Đã khóa ${s.full_name}`);
-  await gridApi.reload();
+  await refresh();
 }
 
 onMounted(async () => {
@@ -202,8 +223,70 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page auto-content-height>
+  <!-- Nút thao tác: dùng cho cả hàng của bảng lẫn thẻ trên màn hình hẹp -->
+  <DefineStaffActions v-slot="{ row }">
+    <Button v-if="canManageRoles" v-bind="actionButton" @click="openRoles(row)">Vai trò</Button>
+    <Popconfirm
+      :description="`Tạo mật khẩu tạm mới cho ${row.full_name}; mật khẩu cũ hết hiệu lực.`"
+      ok-text="Đặt lại"
+      title="Đặt lại mật khẩu?"
+      @confirm="resetPassword(row)"
+    >
+      <Button v-bind="actionButton">{{ compact ? 'Mật khẩu' : 'Đặt lại mật khẩu' }}</Button>
+    </Popconfirm>
+    <Popconfirm
+      v-if="!isMe(row)"
+      :description="
+        row.is_active
+          ? `${row.full_name} sẽ bị đăng xuất và không đăng nhập được.`
+          : `${row.full_name} đăng nhập lại được.`
+      "
+      :ok-text="row.is_active ? 'Khóa' : 'Mở khóa'"
+      :title="row.is_active ? 'Khóa tài khoản?' : 'Mở khóa tài khoản?'"
+      @confirm="setActive(row, !row.is_active)"
+    >
+      <Button :danger="row.is_active" v-bind="actionButton">
+        {{ row.is_active ? 'Khóa' : 'Mở khóa' }}
+      </Button>
+    </Popconfirm>
+  </DefineStaffActions>
+
+  <Page :auto-content-height="!compact">
+    <template v-if="compact">
+      <TopAction>
+        <Button type="primary" @click="createModalApi.open()">
+          <template #icon><Plus class="mr-1 inline size-4" /></template>
+          Thêm
+        </Button>
+      </TopAction>
+      <CardList ref="list" :query="queryStaff" empty="Chưa có nhân viên.">
+        <template #default="{ item }">
+          <div class="flex items-center gap-3">
+            <Avatar :size="44" :style="{ background: `var(--cloth-${(item.id % 8) + 1})` }" class="shrink-0">
+              {{ initials(item.full_name) }}
+            </Avatar>
+            <div class="min-w-0 flex-1">
+              <div class="text-base font-semibold">{{ item.full_name }}{{ isMe(item) ? ' (bạn)' : '' }}</div>
+              <div class="truncate text-sm text-muted-foreground">{{ item.email }}</div>
+            </div>
+            <Tag :color="item.is_active ? 'success' : 'error'" class="!mr-0">
+              {{ item.is_active ? 'Hoạt động' : 'Đã khóa' }}
+            </Tag>
+          </div>
+          <div class="mt-3 flex items-start justify-between gap-3">
+            <span class="text-muted-foreground">Vai trò</span>
+            <div class="flex flex-wrap justify-end gap-1.5">
+              <Tag v-for="r in item.roles" :key="r" class="!mr-0">{{ roleName(r) }}</Tag>
+              <Tag v-if="item.must_change_password" class="!mr-0" color="warning">Mật khẩu tạm</Tag>
+            </div>
+          </div>
+          <div class="mt-3 flex gap-2 border-t border-border pt-3"><StaffActions :row="item" /></div>
+        </template>
+      </CardList>
+    </template>
+
     <Grid
+      v-else
       table-title="Nhân viên"
       table-title-help="Tài khoản thủ thư và quản trị viên. Tài khoản mới dùng mật khẩu tạm, phải đổi ở lần đăng nhập đầu."
     >
@@ -230,32 +313,7 @@ onMounted(async () => {
         <Tag v-if="row.must_change_password" color="warning">Mật khẩu tạm</Tag>
       </template>
 
-      <template #action="{ row }">
-        <Button v-if="canManageRoles" size="small" type="link" @click="openRoles(row)">Vai trò</Button>
-        <Popconfirm
-          :description="`Tạo mật khẩu tạm mới cho ${row.full_name}; mật khẩu cũ hết hiệu lực.`"
-          ok-text="Đặt lại"
-          title="Đặt lại mật khẩu?"
-          @confirm="resetPassword(row)"
-        >
-          <Button size="small" type="link">Đặt lại mật khẩu</Button>
-        </Popconfirm>
-        <Popconfirm
-          v-if="!isMe(row)"
-          :description="
-            row.is_active
-              ? `${row.full_name} sẽ bị đăng xuất và không đăng nhập được.`
-              : `${row.full_name} đăng nhập lại được.`
-          "
-          :ok-text="row.is_active ? 'Khóa' : 'Mở khóa'"
-          :title="row.is_active ? 'Khóa tài khoản?' : 'Mở khóa tài khoản?'"
-          @confirm="setActive(row, !row.is_active)"
-        >
-          <Button :danger="row.is_active" size="small" type="link">
-            {{ row.is_active ? 'Khóa' : 'Mở khóa' }}
-          </Button>
-        </Popconfirm>
-      </template>
+      <template #action="{ row }"><StaffActions :row="row" /></template>
 
       <template #empty>
         <Empty :image="Empty.PRESENTED_IMAGE_SIMPLE" description="Chưa có nhân viên." />

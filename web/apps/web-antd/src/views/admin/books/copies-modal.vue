@@ -7,9 +7,10 @@ import { computed, ref } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
 
-import { Button, Form, FormItem, InputNumber, message, Table, Tag } from 'ant-design-vue';
+import { Button, Form, FormItem, InputNumber, List, ListItem, message, Table, Tag } from 'ant-design-vue';
 
 import { adminApi } from '#/api';
+import { useCompact } from '#/composables/use-compact';
 import { copyStatus, formatDate } from '#/utils/format';
 
 // Tiếp nhận sách (YC04): mỗi cuốn có mã vạch riêng do hệ thống sinh.
@@ -20,6 +21,7 @@ const copies = ref<CopyRow[]>([]);
 const count = ref<number | undefined>(1);
 const loading = ref(false);
 const saving = ref(false);
+const compact = useCompact();
 
 const validCount = computed(() => !!count.value && count.value >= 1 && count.value <= 50);
 
@@ -68,7 +70,12 @@ async function add() {
     :title="`Cuốn sách: ${book?.title ?? ''}`"
     class="w-168"
   >
-    <Form class="mb-4" layout="inline" @submit.prevent="add">
+    <Form
+      :class="{ 'flex items-end gap-2 [&_.ant-form-item]:!mb-0': compact }"
+      :layout="compact ? 'vertical' : 'inline'"
+      class="mb-4"
+      @submit.prevent="add"
+    >
       <FormItem label="Nhập thêm (cuốn)">
         <InputNumber v-model:value="count" :max="50" :min="1" :precision="0" class="w-24" />
       </FormItem>
@@ -76,7 +83,24 @@ async function add() {
         <Button :disabled="!validCount" :loading="saving" html-type="submit" type="primary">Tiếp nhận</Button>
       </FormItem>
     </Form>
+    <List v-if="compact" :data-source="copies" :loading="loading" :locale="{ emptyText: 'Chưa có cuốn nào.' }" row-key="id">
+      <template #renderItem="{ item }">
+        <ListItem class="!px-0">
+          <div class="min-w-0">
+            <div class="font-mono text-base font-medium">{{ item.barcode }}</div>
+            <div class="text-sm text-muted-foreground">
+              Nhập {{ formatDate(item.received_at) }}<template v-if="item.borrower_name">, {{ item.borrower_name }} mượn đến {{ formatDate(item.due_date) }}</template>
+              <template v-else-if="item.held_for">, giữ cho {{ item.held_for }}</template>
+            </div>
+          </div>
+          <Tag :color="copyStatus[item.status as CopyStatus].color" class="!mr-0 !ml-3">
+            {{ copyStatus[item.status as CopyStatus].label }}
+          </Tag>
+        </ListItem>
+      </template>
+    </List>
     <Table
+      v-else
       :columns="columns"
       :data-source="copies"
       :loading="loading"

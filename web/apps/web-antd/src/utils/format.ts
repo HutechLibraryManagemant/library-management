@@ -30,6 +30,11 @@ export function todayISO(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Số ngày từ hôm nay đến ngày "YYYY-MM-DD"; âm nếu ngày đó đã qua */
+export function daysUntil(date: string): number {
+  return Math.round((Date.parse(date.slice(0, 10)) - Date.parse(todayISO())) / 86_400_000);
+}
+
 /** Nhãn + màu Tag (Ant Design) cho trạng thái */
 interface StatusTag {
   color: string;

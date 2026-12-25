@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import type { MenuProps } from 'ant-design-vue';
 
+import type { NavItem } from '#/router/nav';
+
 import { computed } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 
@@ -8,10 +10,11 @@ import { UserDropdown } from '@vben/layouts';
 import { preferences } from '@vben/preferences';
 import { useAccessStore, useUserStore } from '@vben/stores';
 
-import { KeyRound, LayoutDashboard, UserRound } from '@lucide/vue';
+import { ArrowLeft, House, KeyRound, LayoutDashboard, Search, UserRound } from '@lucide/vue';
 import { Button, Menu } from 'ant-design-vue';
 
 import BrandMark from '#/components/brand-mark.vue';
+import NavBar from '#/components/nav-bar.vue';
 import { useAuthStore } from '#/store';
 
 // Khu độc giả: thanh đầu trang gọn, nội dung giữa trang; không dùng sidebar/tab của khu quản trị
@@ -28,6 +31,15 @@ const navItems = computed<MenuProps['items']>(() => [
   { key: 'Search', label: 'Tra cứu sách' },
   ...(authStore.can('self:read') ? [{ key: 'MyAccount', label: 'Tài khoản của tôi' }] : []),
 ]);
+/** Thanh điều hướng dưới màn hình điện thoại; chưa đăng nhập mà bấm Tài khoản thì sang trang đăng nhập */
+const tabs = computed<NavItem[]>(() => [
+  { icon: House, label: 'Trang chủ', name: 'Home' },
+  { icon: Search, label: 'Tra cứu', name: 'Search' },
+  ...(!loggedIn.value || authStore.can('self:read')
+    ? [{ icon: UserRound, label: 'Tài khoản', name: 'MyAccount' }]
+    : []),
+]);
+const activeTab = computed(() => (route.name === 'BookDetail' ? 'Search' : String(route.name)));
 const selectedKeys = computed(() => [String(route.name)]);
 
 const userMenus = computed(() => [
@@ -52,15 +64,27 @@ async function logout() {
 <template>
   <div class="min-h-full bg-background">
     <header class="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
-      <div class="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4">
-        <RouterLink :to="{ name: 'Home' }" class="flex shrink-0 items-center gap-2.5 !text-foreground">
+      <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 md:gap-6">
+        <RouterLink
+          v-if="route.name === 'BookDetail'"
+          :to="{ name: 'Search' }"
+          class="flex h-11 min-w-0 items-center gap-2 font-semibold whitespace-nowrap !text-foreground md:hidden"
+        >
+          <ArrowLeft class="size-6" />
+          Chi tiết sách
+        </RouterLink>
+        <RouterLink
+          :class="{ 'max-md:hidden': route.name === 'BookDetail' }"
+          :to="{ name: 'Home' }"
+          class="flex shrink-0 items-center gap-2.5 !text-foreground"
+        >
           <BrandMark class="size-7" />
           <span class="font-serif text-lg font-semibold">Thư viện</span>
         </RouterLink>
         <Menu
           :items="navItems"
           :selected-keys="selectedKeys"
-          class="hidden min-w-0 flex-1 border-b-0 bg-transparent sm:flex"
+          class="hidden min-w-0 flex-1 border-b-0 bg-transparent md:flex"
           mode="horizontal"
           @click="onNav"
         />
@@ -85,10 +109,10 @@ async function logout() {
         </div>
       </div>
     </header>
-    <main class="mx-auto max-w-6xl px-4 pt-10 pb-16">
+    <main class="mx-auto max-w-6xl px-4 pt-6 pb-16 md:pt-10">
       <RouterView />
     </main>
-    <footer class="border-t border-border">
+    <footer class="border-t border-border max-md:pb-17">
       <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-8 text-sm text-muted-foreground">
         <span class="flex items-center gap-2 text-foreground">
           <BrandMark class="size-5" />
@@ -104,5 +128,6 @@ async function logout() {
         </span>
       </div>
     </footer>
+    <NavBar :active="activeTab" :items="tabs" class="md:hidden" />
   </div>
 </template>

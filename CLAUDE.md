@@ -37,6 +37,7 @@ Trang mẫu nên đọc trước khi viết trang mới: [`views/admin/readers.v
 
 ### Quy ước khác
 
+- **Màn hình hẹp (dưới 1024px):** kiểm bằng `useCompact()`. Bảng phải có bản thẻ đi kèm: [`card-list.vue`](web/apps/web-antd/src/components/card-list.vue) (tìm kiếm, phân trang ở server) hoặc [`cards.vue`](web/apps/web-antd/src/components/cards.vue) (dữ liệu có sẵn). Nút chính đặt trong [`action-bar.vue`](web/apps/web-antd/src/components/action-bar.vue), nút Thêm trong [`top-action.vue`](web/apps/web-antd/src/components/top-action.vue). Đừng đổi `tabbar.enable` hay `transition.enable` theo cỡ màn hình: Vben sẽ dựng lại trang và mất dữ liệu đang nhập.
 - **Icon:** import component từ `@lucide/vue` (đóng gói vào bản build). Không dùng chuỗi iconify `'lucide:…'` vì chuỗi này tải icon qua mạng lúc chạy.
 - **Màu:** token của Vben (`bg-primary`, `text-muted-foreground`, `hsl(var(--destructive))`…) và `--cloth-*`, `--foil`, `--paper` trong [`styles/library.css`](web/apps/web-antd/src/styles/library.css). Không ghi mã màu trong component. Màu chính, màu đỏ son đặt ở [`preferences.ts`](web/apps/web-antd/src/preferences.ts).
 - **Font:** Be Vietnam Pro cho giao diện; `font-serif` (Literata) cho tên sách và tiêu đề ở khu độc giả.
