@@ -95,6 +95,8 @@ export interface Eligibility {
   max_loans: number
   /** QĐ9: phí mượn mỗi cuốn, 0 = không thu */
   borrow_fee: number
+  /** hạn trả nếu lập phiếu hôm nay */
+  due_date: string
   problems: string[]
 }
 
@@ -103,6 +105,7 @@ export interface CopyInfo {
   barcode: string
   status: CopyStatus
   book_id: number
+  category_id: number
   title: string
   price: number
   held_for_reader_id: number | null
@@ -190,6 +193,7 @@ export interface DebtInfo {
 export interface MyLoanItem {
   item_id: number
   book_id: number
+  category_id: number
   title: string
   barcode: string
   borrowed_at: string
@@ -207,6 +211,7 @@ export type ReservationStatus = 'waiting' | 'ready' | 'fulfilled' | 'cancelled' 
 export interface ReservationRow {
   id: number
   book_id: number
+  category_id: number
   title: string
   status: ReservationStatus
   created_at: string
