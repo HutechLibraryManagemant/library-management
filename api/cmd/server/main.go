@@ -43,13 +43,17 @@ func main() {
 	base := service.NewBase(db)
 
 	loans := &service.LoanService{Base: base}
-	if cfg.VNPayTmnCode != "" && cfg.VNPayHashSecret != "" {
+	switch {
+	case cfg.VNPayTmnCode != "" && cfg.VNPayHashSecret != "":
 		loans.VNPay = &vnpay.Client{
 			TmnCode: cfg.VNPayTmnCode, HashSecret: cfg.VNPayHashSecret, PayURL: cfg.VNPayURL,
 			ReturnURL: cfg.PublicURL + "/api/v1/payments/vnpay/return",
 		}
 		log.Printf("VNPay: %s, trả về %s", cfg.VNPayURL, loans.VNPay.ReturnURL)
-	} else {
+	case cfg.VNPayMock && cfg.VNPayTmnCode == "" && cfg.VNPayHashSecret == "":
+		loans.VNPay = vnpay.NewMock(cfg.PublicURL)
+		log.Printf("VNPay giả lập để demo, không thu tiền thật: %s", loans.VNPay.PayURL)
+	default:
 		log.Print("VNPay chưa cấu hình (VNPAY_TMN_CODE, VNPAY_HASH_SECRET): chỉ cho mượn được khi phí mượn = 0")
 	}
 	// Trả lại sách đang giữ cho phiếu thanh toán đã quá hạn, kể cả khi quầy đóng màn hình

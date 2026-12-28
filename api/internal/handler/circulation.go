@@ -128,6 +128,17 @@ func (h *Handler) VNPayReturn(c *gin.Context) {
 	c.Redirect(http.StatusFound, "/thanh-toan/ket-qua?"+q.Encode())
 }
 
+// VNPayMock: nút Thanh toán / Hủy trên trang VNPay giả lập (VNPAY_MOCK) gửi về đây. Ký kết quả
+// rồi chuyển sang trang return, nên phần xử lý phía sau giống hệt cổng thật.
+func (h *Handler) VNPayMock(c *gin.Context) {
+	q, ok := h.Loans.VNPay.MockResult(c.Request.URL.Query(), c.Query("success") == "1")
+	if !ok {
+		c.Redirect(http.StatusFound, "/thanh-toan/ket-qua?status=invalid")
+		return
+	}
+	c.Redirect(http.StatusFound, "/api/v1/payments/vnpay/return?"+q.Encode())
+}
+
 // ReturnLookup: GET /admin/returns/lookup?barcode= — lượt mượn đang mở và phạt trễ dự tính.
 func (h *Handler) ReturnLookup(c *gin.Context) {
 	res, err := h.Loans.ReturnLookup(c.Request.Context(), c.Query("barcode"))

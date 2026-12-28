@@ -234,6 +234,7 @@ function reset() {
           </span>
         </div>
         <div class="min-w-64 flex-1">
+          <Alert v-if="payment.mock" class="mb-4" message="VNPay giả lập để demo, không thu tiền thật" show-icon type="warning" />
           <Descriptions :column="1" bordered size="small">
             <DescriptionsItem label="Độc giả">{{ waiting.reader_name }}, thẻ {{ waiting.card_no }}</DescriptionsItem>
             <DescriptionsItem label="Sách">{{ waiting.items.length }} cuốn</DescriptionsItem>

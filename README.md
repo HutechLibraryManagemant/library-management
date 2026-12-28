@@ -48,6 +48,10 @@ Vào http://localhost:5173 và đăng nhập bằng `ADMIN_EMAIL` / `ADMIN_PASSW
 
 Mỗi cuốn mượn thu phí `borrow_fee` (mặc định 5.000 đ, sửa ở trang Quy định; đặt 0 để tắt). Khi có phí, lập phiếu mượn sẽ ra mã QR, độc giả quét và trả trên trang VNPay; VNPay báo thành công thì màn hình quầy tự hiện phiếu mượn.
 
+**Demo không cần tài khoản VNPay:** đặt `VNPAY_MOCK=true` (`.env.example` và `docker-compose.prod.yml` đã bật sẵn). Mã QR mở trang VNPay giả lập của chính hệ thống, bấm Thanh toán hoặc Hủy giao dịch để thử; không có tiền thật. Muốn quét bằng điện thoại thì `PUBLIC_URL` phải là địa chỉ điện thoại mở được. Khi đã điền mã VNPay thì cổng giả lập tự tắt.
+
+**Dùng cổng sandbox của VNPay:**
+
 1. Đăng ký tài khoản test tại https://sandbox.vnpayment.vn/devreg/. VNPay gửi email có mã website (`vnp_TmnCode`) và chuỗi bí mật (`vnp_HashSecret`).
 2. Điền vào `.env`: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, và `PUBLIC_URL` là địa chỉ mở web (máy cá nhân: `http://localhost:5173`).
 3. Trên server, khai báo IPN URL `<PUBLIC_URL>/api/v1/payments/vnpay/ipn` ở trang quản lý merchant sandbox. Chạy trên máy cá nhân thì VNPay không gọi IPN tới được; khi đó kết quả được nhận lúc VNPay chuyển trình duyệt về `/api/v1/payments/vnpay/return`, nên bấm "Mở trang thanh toán" ngay trên máy đó thay vì quét QR bằng điện thoại.

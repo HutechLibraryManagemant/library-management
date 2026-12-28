@@ -32,6 +32,12 @@ export const staticRoutes: RouteRecordRaw[] = [
         path: 'thanh-toan/ket-qua',
       },
       {
+        component: () => import('#/views/reader/payment-mock.vue'),
+        meta: { ignoreAccess: true, title: 'VNPay giả lập' },
+        name: 'PaymentMock',
+        path: 'thanh-toan/vnpay-gia-lap',
+      },
+      {
         component: () => import('#/views/reader/my-account.vue'),
         meta: { authority: ['self:read'], title: 'Tài khoản của tôi' },
         name: 'MyAccount',

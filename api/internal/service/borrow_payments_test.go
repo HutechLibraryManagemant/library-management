@@ -173,3 +173,36 @@ func TestBorrowFeeNeedsVNPay(t *testing.T) {
 		t.Fatalf("phí 0 thì lập phiếu mượn ngay: %+v", res)
 	}
 }
+
+func TestTC32MockGateway(t *testing.T) {
+	f := setup(t)
+	f.loans.VNPay = vnpay.NewMock("http://localhost:8080")
+	must(t, f.settings.Update(f.ctx, map[string]int{"borrow_fee": 5000}))
+	r := f.reader(t, "A")
+	_, bc := f.book(t, "Go", 100000, 1)
+	pay := func(success bool) (*BorrowPayment, PaymentOutcome) {
+		t.Helper()
+		res, err := f.borrow(r, bc[0])
+		must(t, err)
+		if !res.Payment.Mock {
+			t.Fatal("phiếu thanh toán phải ghi là giả lập")
+		}
+		u, err := url.Parse(res.Payment.PayURL)
+		must(t, err)
+		q, ok := f.loans.VNPay.MockResult(u.Query(), success)
+		if !ok {
+			t.Fatal("đơn vừa tạo phải hợp lệ")
+		}
+		return res.Payment, f.confirm(t, q)
+	}
+
+	if _, out := pay(false); out.Status != "failed" || f.copyStatus(t, bc[0]) != "available" {
+		t.Fatalf("hủy giao dịch thì cuốn phải về kệ: %+v", out)
+	}
+	p, out := pay(true)
+	got, err := f.loans.GetBorrowPayment(f.ctx, p.ID)
+	must(t, err)
+	if out.Status != "paid" || !got.Mock || got.Loan == nil || len(got.Loan.Items) != 1 {
+		t.Fatalf("trả xong phải có phiếu mượn: %+v %+v", out, got)
+	}
+}
