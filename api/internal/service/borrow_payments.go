@@ -36,6 +36,7 @@ type BorrowPayment struct {
 	Amount    int         `json:"amount"`
 	PayURL    string      `json:"pay_url"`
 	ExpiresAt time.Time   `json:"expires_at"`
+	Mock      bool        `json:"mock"`           // cổng giả lập để demo, không thu tiền thật
 	Loan      *LoanResult `json:"loan,omitempty"` // phiếu mượn, có khi đã trả
 }
 
@@ -59,7 +60,7 @@ func (s *LoanService) holdForPayment(tx *gorm.DB, res *LoanResult, readerID, lib
 		clientIP = "127.0.0.1"
 	}
 	now := s.Now()
-	p := &BorrowPayment{Status: "pending", Amount: fee * len(copies), ExpiresAt: now.Add(paymentTTL)}
+	p := &BorrowPayment{Status: "pending", Amount: fee * len(copies), ExpiresAt: now.Add(paymentTTL), Mock: s.VNPay.Mock}
 	p.PayURL = s.VNPay.PaymentURL(vnpay.Order{
 		TxnRef: ref, Amount: p.Amount, Info: "Thanh toan phi muon sach " + ref,
 		IPAddr: clientIP, CreatedAt: now, ExpiresAt: p.ExpiresAt,
@@ -182,7 +183,8 @@ func (s *LoanService) GetBorrowPayment(ctx context.Context, id int64) (*BorrowPa
 		if !found {
 			return domain.NotFound("PAYMENT_NOT_FOUND", "Không tìm thấy phiếu thanh toán")
 		}
-		p = BorrowPayment{ID: row.ID, Status: row.Status, Amount: row.Amount, PayURL: row.PayURL, ExpiresAt: row.ExpiresAt}
+		p = BorrowPayment{ID: row.ID, Status: row.Status, Amount: row.Amount, PayURL: row.PayURL, ExpiresAt: row.ExpiresAt,
+			Mock: s.VNPay != nil && s.VNPay.Mock}
 		if row.LoanID != nil {
 			p.Loan, err = loanResult(tx, *row.LoanID)
 		}

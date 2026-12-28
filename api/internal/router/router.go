@@ -113,6 +113,7 @@ func New(jwtSecret string, h *handler.Handler, perms middleware.PermissionLoader
 	// VNPay gọi không kèm phiên đăng nhập; tin cậy nhờ chữ ký (YC16)
 	v1.GET("/payments/vnpay/ipn", h.VNPayIPN)
 	v1.GET("/payments/vnpay/return", h.VNPayReturn)
+	v1.GET("/payments/vnpay/mock", h.VNPayMock)
 
 	authed := v1.Group("", middleware.AuthJWT(jwtSecret, perms))
 	authed.GET("/auth/me", h.AuthMe)

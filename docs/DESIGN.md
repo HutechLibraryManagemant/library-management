@@ -435,6 +435,7 @@ Danh sách API (tiền tố `/api/v1`):
 | GET | `/library` | Công khai | Số liệu kho sách, quy định mượn hiện hành, số đầu sách theo thể loại (trang chủ) | YC05 |
 | GET | `/payments/vnpay/ipn` | Công khai, kiểm chữ ký VNPay | VNPay báo kết quả giao dịch; trả `{RspCode, Message}` theo chuẩn VNPay | YC16 |
 | GET | `/payments/vnpay/return` | Công khai, kiểm chữ ký VNPay | VNPay chuyển trình duyệt người trả về; xử lý như IPN rồi chuyển sang `/thanh-toan/ket-qua` | YC16 |
+| GET | `/payments/vnpay/mock` | Công khai, kiểm chữ ký của đơn | Chỉ khi chạy cổng giả lập (`VNPAY_MOCK`): ký kết quả thành công (`success=1`) hoặc hủy rồi chuyển sang trang return | YC16 |
 | GET | `/me/card` | `self:read` | Thẻ hiện tại | YC09 |
 | GET | `/me/loans?status=active` (hoặc `history`) | `self:read` | Đang mượn / lịch sử | YC09 |
 | POST | `/me/loans/:itemId/renew` | `self:renew` | Gia hạn một cuốn | YC12 |
@@ -746,6 +747,7 @@ flowchart LR
 | Quản lý sách | `/admin/books` | `book:manage` | VbenVxeGrid, VbenModal + VbenForm đầu sách, modal cuốn sách |
 | Độc giả · Lập thẻ | `/admin/readers`, `/admin/readers/new` | `reader:read`, `reader:create` | VbenVxeGrid, Popconfirm, VbenForm, DatePicker |
 | Cho mượn sách | `/admin/loans/borrow` | `loan:create` | InputSearch, Descriptions, Alert, Table; có phí mượn thì QRCode VNPay, Popconfirm hủy phiếu |
+| VNPay giả lập | `/thanh-toan/vnpay-gia-lap` | Công khai | Card, Descriptions, nút Thanh toán và Hủy giao dịch; thay trang VNPay khi demo |
 | Kết quả thanh toán | `/thanh-toan/ket-qua?status=` | Công khai | Result: VNPay chuyển độc giả về đây sau khi trả phí mượn |
 | Nhận trả sách | `/admin/loans/return` | `loan:return` | InputSearch mã vạch, Table, Select tình trạng, InputNumber |
 | Thu tiền phạt | `/admin/payments` | `fine:collect` | InputSearch số thẻ, Descriptions, InputNumber số tiền, VbenVxeGrid phiếu thu |
@@ -886,6 +888,7 @@ sequenceDiagram
 4. Thành công → lập phiếu mượn với hạn trả tính từ lúc trả tiền, phiếu thanh toán `paid` kèm `loan_id`. Thất bại → `failed` và trả cuốn về.
 5. Trả cuốn về (thất bại, thủ thư hủy, quá hạn): cuốn có `reservation_id` thì lượt đặt giữ trở lại `ready`, cuốn về `reserved` cho đúng người đặt; cuốn khác qua `assignHold` (giao người chờ hoặc về `available`).
 6. Quá hạn: phiếu `pending` quá 15 phút + 5 phút chờ VNPay báo trễ thành `expired`. Kiểm ở đầu mỗi lần cho mượn, mỗi lần quầy hỏi trạng thái, và một tác vụ chạy mỗi phút trong server (để sách không bị giữ khi quầy đã đóng màn hình).
+7. Demo (`VNPAY_MOCK=true` và chưa có mã VNPay): URL thanh toán trỏ tới trang `/thanh-toan/vnpay-gia-lap` của hệ thống. Nút trên trang gọi `/payments/vnpay/mock`; server kiểm chữ ký của đơn, ký kết quả như VNPay rồi chuyển sang trang return, nên các bước 3–6 giữ nguyên.
 
 **Đặt giữ (YC14, QĐ8)** — không cần tác vụ nền: mọi nghiệp vụ mượn, trả, đặt giữ đều gọi `expireHolds` trước.
 
@@ -939,6 +942,7 @@ Trọng tâm kiểm thử là `LoanService` và phân quyền, vì đó là nơi
 | TC29 | Phí mượn | Thanh toán thất bại, thủ thư hủy, hoặc quá 15 phút + 5 phút chờ | Cuốn về kệ; cuốn đang giữ cho người đặt thì vẫn giữ cho người đó |
 | TC30 | Đăng ký | Thông tin hợp lệ, tự đặt mật khẩu | Thẻ hiệu lực ngay, hạn 6 tháng; đăng nhập luôn, không bắt đổi mật khẩu; mượn được ngay |
 | TC31 | Đăng ký | Ngày sinh cho ra 16 tuổi; email đã có (khác hoa thường); mật khẩu 7 ký tự | 422 `READER_AGE_INVALID`, không tạo tài khoản; 409 `EMAIL_TAKEN`; 422 `PASSWORD_TOO_SHORT` |
+| TC32 | Phí mượn | Cổng VNPay giả lập: bấm Thanh toán; bấm Hủy giao dịch; sửa số tiền trên URL | Lập phiếu mượn; phiếu `failed`, cuốn về kệ; bị từ chối, phiếu vẫn chờ |
 
 Các test case trên được viết thành test tích hợp trong `api/internal/service/integration_test.go`, `borrow_payments_test.go` và `register_test.go`, chạy trên database `library_test` (`make test`).
 

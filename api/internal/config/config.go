@@ -22,6 +22,7 @@ type Config struct {
 	VNPayTmnCode    string
 	VNPayHashSecret string
 	VNPayURL        string
+	VNPayMock       bool   // chưa có mã VNPay thì dùng cổng giả lập để demo, không thu tiền thật
 	PublicURL       string // địa chỉ người dùng mở web; VNPay chuyển người trả về <PublicURL>/api/v1/payments/vnpay/return
 }
 
@@ -39,6 +40,7 @@ func Load() (Config, error) {
 		VNPayTmnCode:    os.Getenv("VNPAY_TMN_CODE"),
 		VNPayHashSecret: os.Getenv("VNPAY_HASH_SECRET"),
 		VNPayURL:        getenv("VNPAY_URL", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"),
+		VNPayMock:       os.Getenv("VNPAY_MOCK") == "true",
 		PublicURL:       strings.TrimRight(getenv("PUBLIC_URL", "http://localhost:5173"), "/"),
 	}
 	if cfg.DatabaseURL == "" {
