@@ -50,7 +50,7 @@ func main() {
 			ReturnURL: cfg.PublicURL + "/api/v1/payments/vnpay/return",
 		}
 		log.Printf("VNPay: %s, trả về %s", cfg.VNPayURL, loans.VNPay.ReturnURL)
-	case cfg.VNPayMock:
+	case cfg.VNPayMock && cfg.VNPayTmnCode == "" && cfg.VNPayHashSecret == "":
 		loans.VNPay = vnpay.NewMock(cfg.PublicURL)
 		log.Printf("VNPay giả lập để demo, không thu tiền thật: %s", loans.VNPay.PayURL)
 	default:
