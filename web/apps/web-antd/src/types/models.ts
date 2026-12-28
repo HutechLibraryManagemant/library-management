@@ -130,6 +130,8 @@ export interface BorrowPayment {
   amount: number
   pay_url: string
   expires_at: string
+  /** cổng VNPay giả lập để demo, không thu tiền thật */
+  mock: boolean
   /** phiếu mượn, có khi đã trả */
   loan?: LoanResult
 }

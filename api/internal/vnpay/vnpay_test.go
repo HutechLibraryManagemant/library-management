@@ -55,3 +55,36 @@ func TestParseResult(t *testing.T) {
 		t.Fatal("mã 24 không phải thành công")
 	}
 }
+
+func TestMockGateway(t *testing.T) {
+	c := NewMock("http://localhost:8080")
+	u, err := url.Parse(c.PaymentURL(Order{TxnRef: "BP1", Amount: 5000, CreatedAt: time.Now(), ExpiresAt: time.Now()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Host != "localhost:8080" || u.Path != "/thanh-toan/vnpay-gia-lap" {
+		t.Errorf("QR phải mở trang giả lập của hệ thống: %s", u)
+	}
+	for _, success := range []bool{true, false} {
+		q, ok := c.MockResult(u.Query(), success)
+		if !ok || !c.Verify(q) {
+			t.Fatalf("kết quả giả lập phải có chữ ký hợp lệ: %v", q)
+		}
+		if r := ParseResult(q); r.Success != success || r.TxnRef != "BP1" || r.Amount != 5000 {
+			t.Errorf("success=%v: kết quả sai %+v", success, r)
+		}
+	}
+
+	bad := u.Query()
+	bad.Set("vnp_Amount", "100")
+	if _, ok := c.MockResult(bad, true); ok {
+		t.Error("sửa số tiền trên URL mà vẫn thanh toán được")
+	}
+	real := &Client{HashSecret: c.HashSecret}
+	if _, ok := real.MockResult(u.Query(), true); ok {
+		t.Error("cổng thật không được ký kết quả giả lập")
+	}
+	if _, ok := (*Client)(nil).MockResult(u.Query(), true); ok {
+		t.Error("chưa cấu hình VNPay thì không ký kết quả giả lập")
+	}
+}

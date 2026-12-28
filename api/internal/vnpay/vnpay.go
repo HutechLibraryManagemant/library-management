@@ -26,6 +26,7 @@ type Client struct {
 	HashSecret string // chuỗi bí mật để ký
 	PayURL     string // trang thanh toán của VNPay
 	ReturnURL  string // VNPay chuyển trình duyệt của người trả về đây
+	Mock       bool   // cổng giả lập để demo (NewMock)
 }
 
 type Order struct {
@@ -53,6 +54,9 @@ func (c *Client) PaymentURL(o Order) string {
 	q.Set("vnp_IpAddr", o.IPAddr)
 	q.Set("vnp_CreateDate", o.CreatedAt.In(vnTime).Format("20060102150405"))
 	q.Set("vnp_ExpireDate", o.ExpiresAt.In(vnTime).Format("20060102150405"))
+	if c.Mock { // trang giả lập chỉ cần hai tham số này; link ngắn thì mã QR thưa, dễ quét khi trình chiếu
+		q = url.Values{"vnp_Amount": q["vnp_Amount"], "vnp_TxnRef": q["vnp_TxnRef"]}
+	}
 	data := q.Encode()
 	return c.PayURL + "?" + data + "&vnp_SecureHash=" + c.sign(data)
 }

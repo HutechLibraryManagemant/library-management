@@ -39,10 +39,12 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       PORT: "8080"
       GIN_MODE: release
-      # Thu phí mượn qua VNPay (YC16); để trống thì chỉ cho mượn được khi phí mượn = 0
+      # Thu phí mượn qua VNPay (YC16)
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      # Bản demo đồ án: chưa có mã VNPay thì dùng cổng giả lập, không thu tiền thật. Đặt false để tắt.
+      VNPAY_MOCK: ${VNPAY_MOCK:-true}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:13080}
     ports:
       - "${APP_PORT:-13080}:8080"
