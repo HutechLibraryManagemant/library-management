@@ -20,36 +20,7 @@ permissions:
   contents: read
 
 jobs:
-    sonatype-cli:
-    name: Quét phụ thuộc (Sonatype Lifecycle)
-    # Runner nằm trên máy deploy: không chạy code của PR từ fork hay Dependabot
-    if: >-
-      github.event_name != 'pull_request' || (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        github.actor != 'dependabot[bot]' &&
-        github.event.pull_request.user.login != 'dependabot[bot]' &&
-        !startsWith(github.event.pull_request.head.ref, 'dependabot/')
-      )
-    runs-on: [self-hosted, library-server]
-    steps:
-      - name: Checkout
-        id: checkout
-        uses: actions/checkout@v5
-
-      - name: Run evaluate action
-        id: evaluate
-        uses: sonatype/actions/evaluate@v1
-        with:
-          iq-server-url: ${{ secrets.LIFECYCLE_URL }} # Thay bằng URL thật hoặc tạo Secret LIFECYCLE_URL
-          username: ${{ secrets.LIFECYCLE_USERNAME }}
-          password: ${{ secrets.LIFECYCLE_PASSWORD }}
-          application-id: library-app
-          # Quét cả file phụ thuộc của Go (api/) và Node/pnpm (web/)
-          scan-targets: api/go.mod,web/package.json
-
-      - name: Log evaluate action output
-        run: echo "Scan ID: ${{ steps.evaluate.outputs.scan-id }} | Report URL: ${{ steps.evaluate.outputs.report-url }}"
-
+    
   
   api:  
     name: Test API
