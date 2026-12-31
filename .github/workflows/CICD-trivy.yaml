@@ -114,6 +114,7 @@ jobs:
           NEXUS_IQ_USERNAME: ${{ secrets.NEXUS_IQ_USERNAME }}
           NEXUS_IQ_PASSWORD: ${{ secrets.NEXUS_IQ_PASSWORD }}
           NEXUS_IQ_APP_ID: ${{ vars.NEXUS_IQ_APP_ID || 'library-app' }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
           if [ -z "$NEXUS_IQ_URL" ] || [ -z "$NEXUS_IQ_USERNAME" ] || [ -z "$NEXUS_IQ_PASSWORD" ]; then
             echo "Chưa cấu hình đầy đủ biến/secret Sonatype IQ -> bỏ qua bước đánh giá policy."
@@ -121,7 +122,7 @@ jobs:
           fi
 
           STAGE="develop"
-          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             STAGE="release"
           fi
 
@@ -136,15 +137,13 @@ jobs:
               -r artifacts/security/sonatype-report.json \
               . || EXIT_CODE=$?
 
-            if [ "$github_ref" = "refs/heads/main" ] && [ "$EXIT_CODE" -ne 0 ]; then
+            if [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$EXIT_CODE" -ne 0 ]; then
               exit "$EXIT_CODE"
             fi
           else
             echo "Không tìm thấy iq-cli trên runner; kiểm tra lại image/binary Sonatype IQ."
             exit 1
           fi
-        env:
-          github_ref: ${{ github.ref }}
 
       - name: Lưu báo cáo Trivy & SBOM
         if: always()
