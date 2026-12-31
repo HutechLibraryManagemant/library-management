@@ -2,7 +2,7 @@
 # Pull request vào develop/main và push lên develop/main: test API Go (kèm test tích hợp
 # với PostgreSQL) và test giao diện.
 # Nhánh main: test qua thì chép mã sang /opt/library, build image, khởi động lại app.
-name: Pro:CI/CD
+name: Pro:CI/CD Deploy to Production
 
 on:
   pull_request:
@@ -23,7 +23,7 @@ jobs:
     
   
   api:  
-    name: Test API
+    name:  API Checking
     # Runner nằm trên máy deploy: không chạy code của PR từ fork hay PR của Dependabot
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
     runs-on: [self-hosted, library-server]
@@ -56,7 +56,7 @@ jobs:
         run: go test ./...
 
   web:
-    name: Test giao diện
+    name:  giao diện Checking
     # Runner nằm trên máy deploy: không chạy code của PR từ fork hay PR của Dependabot
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
     runs-on: [self-hosted, library-server]
