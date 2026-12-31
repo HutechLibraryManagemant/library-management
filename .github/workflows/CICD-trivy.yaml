@@ -89,6 +89,7 @@ jobs:
 
       - name: Trivy FS scan (secret, misconfig, vuln)
         run: |
+          export PATH="/usr/local/bin:$PATH"
           mkdir -p artifacts/security
           trivy fs . \
             --scanners secret,vuln,misconfig \
