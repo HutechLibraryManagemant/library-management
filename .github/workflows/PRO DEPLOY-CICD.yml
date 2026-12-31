@@ -2,7 +2,7 @@
 # Pull request vào develop/main và push lên develop/main: test API Go (kèm test tích hợp
 # với PostgreSQL) và test giao diện.
 # Nhánh main: test qua thì chép mã sang /opt/library, build image, khởi động lại app.
-name: Pro: CI/CD Deploy to Production
+name: Pro CI/CD Deploy to Production
 
 on:
   pull_request:
