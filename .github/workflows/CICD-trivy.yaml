@@ -101,7 +101,7 @@ jobs:
             --scanners secret,misconfig \
             --severity HIGH,CRITICAL \
             --format table \
-     #       --exit-code "${{ github.ref == 'refs/heads/main' && 1 || 0 }}"
+            --exit-code "${{ github.ref == 'refs/heads/main' && 1 || 0 }}"
 
       - name: Xuất SBOM (CycloneDX) bằng Trivy
         run: |
