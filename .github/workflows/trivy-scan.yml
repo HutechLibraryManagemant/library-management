@@ -1,41 +1,146 @@
-name: Trivy Nightly Scan
-on:
-  schedule:
-    - cron: '0 2 * * *' # run at 2 AM UTC
+# CI/CD chạy trên self-hosted runner đặt ngay trên máy deploy (label library-server).
+# Pull request vào develop/main và push lên develop/main: test API Go (kèm test tích hợp
+# với PostgreSQL) và test giao diện.
+# Nhánh main: test qua thì chép mã sang /opt/library, build image, khởi động lại app,
+# sau đó quét bảo mật image bằng Trivy.
+name: CI/CD
 
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+# Đẩy commit mới lên cùng nhánh thì huỷ lượt cũ, trừ main (không huỷ giữa chừng lúc deploy)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+  security-events: write # Cần thiết để upload kết quả Trivy lên tab Security
 
 jobs:
-  nightly-scan:
-    name: Trivy Scan nightly
-    strategy:
-      fail-fast: false
-      matrix:
-        # maintain the tags of harbor that need to be actively security scanned on a nightly basis,
-        # it is the image tags that need to be scanned in the dockerhub goharbor, for example: goharbor/harbor-core:dev, dev is the tag.
-        tags: [dev]
-        # list of images that need to be scanned
-        images: [harbor-core, harbor-db, harbor-exporter, harbor-jobservice, harbor-log, harbor-portal, harbor-registryctl, prepare, registry-photon, nginx-photon, valkey-photon, trivy-adapter-photon]
-    permissions:
-      security-events: write  # for github/codeql-action/upload-sarif to upload SARIF results
-      contents: read
-
-    runs-on: cncf-ubuntu-16-64-x86
+  api:
+    name: Test API
+    # Runner nằm trên máy deploy: không chạy code của PR từ fork hay PR của Dependabot
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.actor != 'dependabot[bot]' &&
+        github.event.pull_request.user.login != 'dependabot[bot]' &&
+        !startsWith(github.event.pull_request.head.ref, 'dependabot/')
+      )
+    runs-on: [self-hosted, library-server]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: library
+          POSTGRES_PASSWORD: library
+          POSTGRES_DB: library_test
+        # Chỉ mở cổng trên 127.0.0.1 (cổng ngẫu nhiên), không lộ ra internet
+        ports:
+          - 127.0.0.1::5432
+        options: >-
+          --health-cmd "pg_isready -U library"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: api/go.mod
+          cache: false
+      - name: go test
+        working-directory: api
+        env:
+          GOFLAGS: -buildvcs=false
+          TEST_DATABASE_URL: postgres://library:library@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/library_test?sslmode=disable
+        run: go test ./...
+
+  web:
+    name: Test giao diện
+    # Runner nằm trên máy deploy: không chạy code của PR từ fork hay PR của Dependabot
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.actor != 'dependabot[bot]' &&
+        github.event.pull_request.user.login != 'dependabot[bot]' &&
+        !startsWith(github.event.pull_request.head.ref, 'dependabot/')
+      )
+    runs-on: [self-hosted, library-server]
+    defaults:
+      run:
+        working-directory: web
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: vue-tsc
+        working-directory: web/apps/web-antd
+        run: pnpm exec vue-tsc --noEmit
+      - name: vitest
+        run: pnpm exec vitest run apps/web-antd
+
+  deploy:
+    name: Deploy
+    needs: [api, web]
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, library-server]
+    defaults:
+      run:
+        working-directory: /opt/library
+    outputs:
+      app_image: ${{ steps.get_image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+      # .env (mật khẩu DB, JWT) và demo-accounts.txt chỉ nằm trên server, không bị ghi đè hay xoá
+      - name: Chép mã nguồn sang /opt/library
+        working-directory: ${{ github.workspace }}
+        run: >-
+          rsync -a --delete
+          --exclude=.git --exclude=node_modules --exclude=.env --exclude=demo-accounts.txt
+          ./ /opt/library/
+      - name: Build image, khởi động lại app
+        run: docker compose -f docker-compose.prod.yml up -d --build --wait
+      - name: Lấy tên image của service app
+        id: get_image
+        run: |
+          img=$(docker compose -f docker-compose.prod.yml images app --format "{{.Repository}}:{{.Tag}}" | head -n 1)
+          echo "image=$img" >> "$GITHUB_OUTPUT"
+      - name: Kiểm tra app trả lời
+        run: |
+          port=$(docker compose -f docker-compose.prod.yml port app 8080 | cut -d: -f2)
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "http://127.0.0.1:$port/api/v1/health"
+      - name: Xoá image cũ
+        run: docker image prune -f
+
+  trivy-scan:
+    name: Quét bảo mật (Trivy)
+    needs: [deploy]
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, library-server]
+    steps:
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: 'docker.io/goharbor/${{ matrix.images }}:${{ matrix.tags }}'
+          image-ref: ${{ needs.deploy.outputs.app_image }}
           severity: 'CRITICAL,HIGH'
           format: 'template'
           template: '@/contrib/sarif.tpl'
           output: 'trivy-results.sarif'
+          exit-code: '0' # Đổi thành '1' nếu muốn báo lỗi đỏ khi có lỗ hổng CRITICAL/HIGH
         env:
-          # Use AWS' ECR mirror for the trivy-db image, as GitHub's Container
-          # Registry is returning a TOOMANYREQUESTS error.
-          # Ref: https://github.com/aquasecurity/trivy-action/issues/389
           TRIVY_DB_REPOSITORY: 'public.ecr.aws/aquasecurity/trivy-db:2'
+
       - name: Upload Trivy scan results to GitHub Security tab
         uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
