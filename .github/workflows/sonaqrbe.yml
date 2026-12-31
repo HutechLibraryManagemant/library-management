@@ -31,7 +31,7 @@ jobs:
   # 1. GO API TEST + POSTGRESQL
   # ==========================================
   api:
-    name: Test API
+    name: Test API Checking UAT
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
 
     runs-on: [self-hosted, library-server]
@@ -71,7 +71,7 @@ jobs:
   # 2. FRONTEND TEST
   # ==========================================
   web:
-    name: Test giao diện
+    name: Test giao diện Checking UAT
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
 
     runs-on: [self-hosted, library-server]
@@ -103,7 +103,7 @@ jobs:
 
 
   # ==========================================
-  # 3. SECURITY SCAN
+  # 3. SECURITY SCAN CODE Sonaqrbe + Trivy Scan (Docker+ images)  UAT trước khi merge Dùng SAST + DAST Scan
   # ==========================================
   security:
     name: SonarQube + Trivy + Sonatype
@@ -239,7 +239,7 @@ jobs:
 
 
   # ==========================================
-  # 4. DEPLOY MAIN
+  # 4. DEPLOY  UAT
   # ==========================================
   deploy:
     name: Deploy Production
