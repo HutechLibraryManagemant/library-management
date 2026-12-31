@@ -1,4 +1,4 @@
-```yaml
+
   security:
     name: Scan Security (SonarQube, Trivy & Sonatype)
 
