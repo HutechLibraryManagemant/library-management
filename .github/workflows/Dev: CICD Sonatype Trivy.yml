@@ -1,0 +1,244 @@
+# CI/CD chạy trên self-hosted runner đặt ngay trên máy deploy (label library-server).
+# Pull request vào develop/main và push lên develop/main: test API Go (kèm test tích hợp
+# với PostgreSQL), test giao diện, và quét bảo mật (Trivy + Sonatype).
+# Nhánh main: tất cả đạt thì chép mã sang /opt/library, build & quét image, khởi động lại app.
+name: DEV CI/CD + TRIVY SCAN
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+# Đẩy commit mới lên cùng nhánh thì huỷ lượt cũ, trừ main (không huỷ giữa chừng lúc deploy)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  # Ngưỡng chặn cứng cho nhánh main; nhánh develop chỉ cảnh báo sớm
+  TRIVY_EXIT_CODE_MAIN: '1'
+
+jobs:
+  api:
+    name: Test API
+    # Runner nằm trên máy deploy: không chạy code của PR từ fork hay PR của Dependabot
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
+    runs-on: [self-hosted, library-server]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: library
+          POSTGRES_PASSWORD: library
+          POSTGRES_DB: library_test
+        # Chỉ mở cổng trên 127.0.0.1 (cổng ngẫu nhiên), không lộ ra internet
+        ports:
+          - 127.0.0.1::5432
+        options: >-
+          --health-cmd "pg_isready -U library"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: api/go.mod
+          cache: false
+      - name: go test
+        working-directory: api
+        env:
+          GOFLAGS: -buildvcs=false
+          TEST_DATABASE_URL: postgres://library:library@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/library_test?sslmode=disable
+        run: go test ./...
+
+  web:
+    name: Test giao diện
+    # Runner nằm trên máy deploy: không chạy code của PR từ fork hay PR của Dependabot
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
+    runs-on: [self-hosted, library-server]
+    defaults:
+      run:
+        working-directory: web
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: vue-tsc
+        working-directory: web/apps/web-antd
+        run: pnpm exec vue-tsc --noEmit
+      - name: vitest
+        run: pnpm exec vitest run apps/web-antd
+
+  security:
+    name: Scan bảo mật (Trivy & Sonatype)
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
+    runs-on: [self-hosted, library-server]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Trivy FS scan (secret, misconfig, vuln)
+        env:
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          export PATH="/usr/local/bin:$PATH"
+          mkdir -p artifacts/security
+
+          run_trivy() {
+            if command -v trivy >/dev/null 2>&1; then
+              trivy "$@"
+            else
+              docker run --rm \
+                -v "$PWD:/src" \
+                -v /var/run/docker.sock:/var/run/docker.sock \
+                -w /src \
+                aquasec/trivy:latest "$@"
+            fi
+          }
+
+          run_trivy fs . \
+            --scanners secret,vuln,misconfig \
+            --format json \
+            --output artifacts/security/trivy-fs.json \
+            --exit-code 0
+
+          EXIT_CODE=0
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            EXIT_CODE=1
+          fi
+
+          run_trivy fs . \
+            --scanners secret,misconfig \
+            --severity HIGH,CRITICAL \
+            --format table \
+            --exit-code "$EXIT_CODE"
+
+      - name: Xuất SBOM (CycloneDX) bằng Trivy
+        run: |
+          export PATH="/usr/local/bin:$PATH"
+          mkdir -p artifacts/security
+          if command -v trivy >/dev/null 2>&1; then
+            trivy fs . --format cyclonedx --output artifacts/security/sbom.cdx.json
+          else
+            docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:latest \
+              fs . --format cyclonedx --output artifacts/security/sbom.cdx.json
+          fi
+
+      - name: Sonatype Lifecycle (IQ) scan
+        env:
+          NEXUS_IQ_URL: ${{ vars.NEXUS_IQ_URL }}
+          NEXUS_IQ_USERNAME: ${{ secrets.NEXUS_IQ_USERNAME }}
+          NEXUS_IQ_PASSWORD: ${{ secrets.NEXUS_IQ_PASSWORD }}
+          NEXUS_IQ_APP_ID: ${{ vars.NEXUS_IQ_APP_ID || 'library-app' }}
+          SONATYPE_IQ_JAR: ${{ vars.SONATYPE_IQ_JAR }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          mkdir -p artifacts/security
+
+          if [ -z "$NEXUS_IQ_URL" ] || [ -z "$NEXUS_IQ_USERNAME" ] || [ -z "$NEXUS_IQ_PASSWORD" ]; then
+            echo "Chưa cấu hình đầy đủ biến/secret Sonatype IQ -> bỏ qua bước scan Sonatype."
+            exit 0
+          fi
+
+          STAGE="develop"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            STAGE="release"
+          fi
+
+          EXIT_CODE=0
+          if command -v iq-cli >/dev/null 2>&1; then
+            iq-cli \
+              -s "$NEXUS_IQ_URL" \
+              -a "$NEXUS_IQ_USERNAME:$NEXUS_IQ_PASSWORD" \
+              -i "$NEXUS_IQ_APP_ID" \
+              -t "$STAGE" \
+              -r artifacts/security/sonatype-report.json \
+              . || EXIT_CODE=$?
+          elif [ -n "$SONATYPE_IQ_JAR" ] && [ -f "$SONATYPE_IQ_JAR" ]; then
+            java -jar "$SONATYPE_IQ_JAR" \
+              -s "$NEXUS_IQ_URL" \
+              -a "$NEXUS_IQ_USERNAME:$NEXUS_IQ_PASSWORD" \
+              -i "$NEXUS_IQ_APP_ID" \
+              -t "$STAGE" \
+              -r artifacts/security/sonatype-report.json \
+              . || EXIT_CODE=$?
+          else
+            echo "Không tìm thấy iq-cli hoặc SONATYPE_IQ_JAR trên runner."
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              exit 1
+            fi
+            exit 0
+          fi
+
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$EXIT_CODE" -ne 0 ]; then
+            exit "$EXIT_CODE"
+          fi
+
+      - name: Lưu báo cáo Trivy, Sonatype & SBOM
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: security-reports-${{ github.run_id }}
+          path: artifacts/security/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  deploy:
+    name: Deploy
+    needs: [api, web, security]
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, library-server]
+    defaults:
+      run:
+        working-directory: /opt/library
+    steps:
+      - uses: actions/checkout@v5
+
+      # .env (mật khẩu DB, JWT) và demo-accounts.txt chỉ nằm trên server, không bị ghi đè hay xoá
+      - name: Chép mã nguồn sang /opt/library
+        working-directory: ${{ github.workspace }}
+        run: >-
+          rsync -a --delete
+          --exclude=.git --exclude=node_modules --exclude=.env --exclude=demo-accounts.txt
+          ./ /opt/library/
+
+      - name: Build image trước khi khởi động lại
+        run: docker compose -f docker-compose.prod.yml build
+
+      - name: Trivy scan image trước khi deploy
+        run: |
+          export PATH="/usr/local/bin:$PATH"
+          IMAGE_NAME=$(docker compose -f docker-compose.prod.yml config --images | head -n1)
+          echo "Scanning image: $IMAGE_NAME"
+          if command -v trivy >/dev/null 2>&1; then
+            TRIVY_CMD=(trivy)
+          else
+            TRIVY_CMD=(docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest)
+          fi
+          "${TRIVY_CMD[@]}" image \
+            --scanners vuln,secret \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            "$IMAGE_NAME"
+
+      - name: Khởi động lại app
+        run: docker compose -f docker-compose.prod.yml up -d --wait
+
+      - name: Kiểm tra app trả lời
+        run: |
+          port=$(docker compose -f docker-compose.prod.yml port app 8080 | cut -d: -f2)
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "http://127.0.0.1:$port/api/v1/health"
+
+      - name: Xoá image cũ
+        run: docker image prune -f
