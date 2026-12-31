@@ -2,7 +2,7 @@
 # Pull request vào develop/main và push lên develop/main: test API Go (kèm test tích hợp
 # với PostgreSQL), test giao diện, và quét bảo mật (Trivy + Sonatype).
 # Nhánh main: tất cả đạt thì chép mã sang /opt/library, build & quét image, khởi động lại app.
-name: CI/CD
+name: DEV CI/CD + TRIVY SCAN
 
 on:
   pull_request:
