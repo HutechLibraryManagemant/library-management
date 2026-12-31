@@ -6,7 +6,7 @@
 # SonarQube + Trivy + Sonatype IQ
 # Main: Build Docker -> Image Scan -> Deploy
 
-name: DEVSCAN CODE
+name: DEV_SCAN CODE
 
 on:
   pull_request:
