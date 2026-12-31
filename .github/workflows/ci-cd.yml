@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 jobs:
- sonatype-cli:
+  sonatype-cli:
     name: Quét phụ thuộc (Sonatype Lifecycle)
     # Runner nằm trên máy deploy: không chạy code của PR từ fork hay Dependabot
     if: >-
