@@ -244,20 +244,33 @@ jobs:
   # 4. DEPLOY  UAT
   # ==========================================
   deploy:
-    name: Deploy Production
+  name: Deploy Production
+  needs: [api, web, security]
 
-    needs: [api, web, security]
+  if: >-
+    ${{
+      always() &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.api.result == 'success' &&
+      needs.web.result == 'success' &&
+      needs.security.result == 'success'
+    }}
 
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  runs-on: [self-hosted, library-server]
 
-    runs-on: [self-hosted, library-server]
+  defaults:
+    run:
+      working-directory: /opt/library
 
-    defaults:
-      run:
-        working-directory: /opt/library
+  steps:
+    - name: Checkout
+      uses: actions/checkout@v5
 
-    steps:
-      - uses: actions/checkout@v5
+    - name: Deploy Production
+      run: |
+        echo "Starting Production Deployment..."
+        echo "Deploying application..."
 
       # --------------------------------------
       # 4.1 SYNC SOURCE CODE
