@@ -171,7 +171,7 @@ jobs:
           trivy fs . \
             --scanners secret,misconfig \
             --severity HIGH,CRITICAL \
-            --format table \
+            --format table 
           #  --exit-code "${{ github.ref == 'refs/heads/main' && '1' || '0' }}"
 
       # --------------------------------------
