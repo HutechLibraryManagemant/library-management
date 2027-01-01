@@ -241,41 +241,38 @@ jobs:
 
 
   # ==========================================
-  # 4. DEPLOY  UAT
+  # 4. DEPLOY PRODUCTION
   # ==========================================
   deploy:
-  name: Deploy Production
-  needs: [api, web, security]
+    name: Deploy Production
 
-  if: >-
-    ${{
-      always() &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/main' &&
-      needs.api.result == 'success' &&
-      needs.web.result == 'success' &&
-      needs.security.result == 'success'
-    }}
+    needs: [api, web, security]
 
-  runs-on: [self-hosted, library-server]
+    if: >-
+      ${{
+        always() &&
+        github.ref == 'refs/heads/main' &&
+        (
+          github.event_name == 'workflow_dispatch' ||
+          github.event_name == 'push'
+        ) &&
+        needs.api.result == 'success' &&
+        needs.web.result == 'success' &&
+        needs.security.result == 'success'
+      }}
 
-  defaults:
-    run:
-      working-directory: /opt/library
+    runs-on: [self-hosted, library-server]
 
-  steps:
-    - name: Checkout
-      uses: actions/checkout@v5
+    defaults:
+      run:
+        working-directory: /opt/library
 
-    - name: Deploy Production
-      run: |
-        echo "Starting Production Deployment..."
-        echo "Deploying application..."
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
 
-      # --------------------------------------
       # 4.1 SYNC SOURCE CODE
-      # --------------------------------------
-      - name: Sync source to /opt/library
+      - name: Sync source to Production
         working-directory: ${{ github.workspace }}
         run: |
           rsync -a --delete \
@@ -285,16 +282,12 @@ jobs:
             --exclude=demo-accounts.txt \
             ./ /opt/library/
 
-      # --------------------------------------
       # 4.2 BUILD DOCKER IMAGE
-      # --------------------------------------
       - name: Docker Compose Build
         run: |
           docker compose -f docker-compose.prod.yml build
 
-      # --------------------------------------
       # 4.3 TRIVY IMAGE SCAN
-      # --------------------------------------
       - name: Trivy Docker Image Scan
         run: |
           set -e
@@ -316,29 +309,15 @@ jobs:
             --exit-code 1 \
             "$IMAGE_NAME"
 
-      # --------------------------------------
       # 4.4 RESTART APPLICATION
-      # --------------------------------------
       - name: Restart Application
         run: |
           docker compose -f docker-compose.prod.yml up -d --wait
 
-      # --------------------------------------
       # 4.5 HEALTH CHECK
-      # --------------------------------------
       - name: Application Health Check
         run: |
           port=$(docker compose \
             -f docker-compose.prod.yml port app 8080 | cut -d: -f2)
 
           curl -fsS \
-            --retry 10 \
-            --retry-connrefused \
-            --retry-delay 2 \
-            "http://127.0.0.1:$port/api/v1/health"
-
-      # --------------------------------------
-      # 4.6 CLEANUP
-      # --------------------------------------
-      - name: Cleanup Old Images
-        run: docker image prune -f
