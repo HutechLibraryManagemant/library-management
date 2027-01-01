@@ -10,11 +10,11 @@ name: DEMO DEV_SCAN CODE
 
 on:
   pull_request:
-    #branches: [develop, main]
-     branches: [develop]
+    branches: [develop, main]
+     #branches: [develop]
   push:
-   # branches: [develop, main]
-     branches: [develop]
+    branches: [develop, main]
+    # branches: [develop]
   workflow_dispatch:
 
 concurrency:
