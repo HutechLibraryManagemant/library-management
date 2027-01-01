@@ -1,0 +1,331 @@
+
+# CI/CD on self-hosted runner (library-server)
+# Pull Request / Push: develop, main
+# Go API + PostgreSQL Integration Test
+# Frontend Test
+# SonarQube + Trivy + Sonatype IQ
+# Main: Build Docker -> Image Scan -> Deploy
+
+name: DEMO DEV_SCAN CODE
+
+on:
+  pull_request:
+    #branches: [develop, main]
+     branches: [develop]
+  push:
+   # branches: [develop, main]
+     branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_EXIT_CODE_MAIN: '1'
+
+jobs:
+
+  # ==========================================
+  # 1. GO API TEST + POSTGRESQL
+  # ==========================================
+  api:
+    name: Test API Checking UAT
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
+
+    runs-on: [self-hosted, library-server]
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: library
+          POSTGRES_PASSWORD: library
+          POSTGRES_DB: library_test
+        ports:
+          - 127.0.0.1::5432
+        options: >-
+          --health-cmd "pg_isready -U library"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: api/go.mod
+          cache: false
+
+      - name: Go Test
+        working-directory: api
+        env:
+          GOFLAGS: -buildvcs=false
+          TEST_DATABASE_URL: postgres://library:library@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/library_test?sslmode=disable
+        run: go test ./...
+
+
+  # ==========================================
+  # 2. FRONTEND TEST
+  # ==========================================
+  web:
+    name: Test giao diện Checking UAT
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
+
+    runs-on: [self-hosted, library-server]
+
+    defaults:
+      run:
+        working-directory: web
+
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.node-version
+
+      - run: corepack enable
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Vue Type Check
+        working-directory: web/apps/web-antd
+        run: pnpm exec vue-tsc --noEmit
+
+      - name: Vitest
+        run: pnpm exec vitest run apps/web-antd
+
+
+  # ==========================================
+  # 3. SECURITY SCAN CODE Sonaqrbe + Trivy Scan (Docker+ images)  UAT trước khi merge Dùng SAST + DAST Scan
+  # ==========================================
+  security:
+    name: SonarQube + Trivy + Sonatype
+
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.event.pull_request.head.ref, 'dependabot/'))
+
+    runs-on: [self-hosted, library-server]
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # --------------------------------------
+      # 3.1 SONARQUBE SAST SCAN
+      # --------------------------------------
+      - name: SonarQube SAST Scan
+        env:
+          SONAR_HOST_URL: http://14.225.251.213:9000
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          set -e
+
+          echo "Checking SonarScanner..."
+
+          if ! command -v sonar-scanner >/dev/null 2>&1; then
+            echo "ERROR: SonarScanner not found on runner"
+            exit 1
+          fi
+
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "ERROR: SONAR_TOKEN is not configured"
+            exit 1
+          fi
+
+          echo "SonarQube server: $SONAR_HOST_URL"
+
+          sonar-scanner \
+            -Dsonar.projectKey=library-app \
+            -Dsonar.projectName="Library Application" \
+            -Dsonar.sources=api,web \
+            -Dsonar.host.url="$SONAR_HOST_URL" \
+            -Dsonar.token="$SONAR_TOKEN" \
+            -Dsonar.sourceEncoding=UTF-8 \
+            -Dsonar.exclusions="**/node_modules/**,**/vendor/**,**/dist/**,**/build/**,**/*.min.js" \
+            -Dsonar.qualitygate.wait=${{ github.ref == 'refs/heads/main' }}
+
+      # --------------------------------------
+      # 3.2 TRIVY FILESYSTEM SCAN
+      # --------------------------------------
+      - name: Trivy FS Scan
+        run: |
+          export PATH="/usr/local/bin:$PATH"
+
+          mkdir -p artifacts/security
+
+          trivy fs . \
+            --scanners secret,vuln,misconfig \
+            --format json \
+            --output artifacts/security/trivy-fs.json \
+            --exit-code 0
+
+          trivy fs . \
+            --scanners secret,misconfig \
+            --severity HIGH,CRITICAL \
+            --format table \
+          #  --exit-code "${{ github.ref == 'refs/heads/main' && '1' || '0' }}"
+
+      # --------------------------------------
+      # 3.3 GENERATE SBOM
+      # --------------------------------------
+      - name: Generate SBOM CycloneDX
+        run: |
+          trivy fs . \
+            --format cyclonedx \
+            --output artifacts/security/sbom.cdx.json
+
+      # --------------------------------------
+      # 3.4 SONATYPE IQ SCAN
+      # --------------------------------------
+      - name: Sonatype Lifecycle IQ
+        env:
+          NEXUS_IQ_URL: ${{ vars.NEXUS_IQ_URL }}
+          NEXUS_IQ_USERNAME: ${{ secrets.NEXUS_IQ_USERNAME }}
+          NEXUS_IQ_PASSWORD: ${{ secrets.NEXUS_IQ_PASSWORD }}
+          NEXUS_IQ_APP_ID: ${{ vars.NEXUS_IQ_APP_ID || 'library-app' }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          if [ -z "$NEXUS_IQ_URL" ] || \
+             [ -z "$NEXUS_IQ_USERNAME" ] || \
+             [ -z "$NEXUS_IQ_PASSWORD" ]; then
+
+            echo "Sonatype IQ not configured - skipping"
+            exit 0
+          fi
+
+          STAGE="develop"
+
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            STAGE="release"
+          fi
+
+          if ! command -v iq-cli >/dev/null 2>&1; then
+            echo "ERROR: iq-cli not found"
+            exit 1
+          fi
+
+          EXIT_CODE=0
+
+          iq-cli \
+            -s "$NEXUS_IQ_URL" \
+            -a "$NEXUS_IQ_USERNAME:$NEXUS_IQ_PASSWORD" \
+            -i "$NEXUS_IQ_APP_ID" \
+            -t "$STAGE" \
+            -r artifacts/security/sonatype-report.json \
+            . || EXIT_CODE=$?
+
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && \
+             [ "$EXIT_CODE" -ne 0 ]; then
+            exit "$EXIT_CODE"
+          fi
+
+      # --------------------------------------
+      # 3.5 UPLOAD SECURITY REPORTS
+      # --------------------------------------
+      - name: Upload Security Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports-${{ github.run_id }}
+          path: artifacts/security/
+          retention-days: 14
+
+
+  # ==========================================
+  # 4. DEPLOY  UAT
+  # ==========================================
+  deploy:
+    name: Deploy Production
+
+    needs: [api, web, security]
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    runs-on: [self-hosted, library-server]
+
+    defaults:
+      run:
+        working-directory: /opt/library
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # --------------------------------------
+      # 4.1 SYNC SOURCE CODE
+      # --------------------------------------
+      - name: Sync source to /opt/library
+        working-directory: ${{ github.workspace }}
+        run: |
+          rsync -a --delete \
+            --exclude=.git \
+            --exclude=node_modules \
+            --exclude=.env \
+            --exclude=demo-accounts.txt \
+            ./ /opt/library/
+
+      # --------------------------------------
+      # 4.2 BUILD DOCKER IMAGE
+      # --------------------------------------
+      - name: Docker Compose Build
+        run: |
+          docker compose -f docker-compose.prod.yml build
+
+      # --------------------------------------
+      # 4.3 TRIVY IMAGE SCAN
+      # --------------------------------------
+      - name: Trivy Docker Image Scan
+        run: |
+          set -e
+
+          IMAGE_NAME=$(docker compose \
+            -f docker-compose.prod.yml config --images | head -n1)
+
+          if [ -z "$IMAGE_NAME" ]; then
+            echo "ERROR: Cannot identify Docker image"
+            exit 1
+          fi
+
+          echo "Scanning image: $IMAGE_NAME"
+
+          trivy image \
+            --scanners vuln,secret \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            "$IMAGE_NAME"
+
+      # --------------------------------------
+      # 4.4 RESTART APPLICATION
+      # --------------------------------------
+      - name: Restart Application
+        run: |
+          docker compose -f docker-compose.prod.yml up -d --wait
+
+      # --------------------------------------
+      # 4.5 HEALTH CHECK
+      # --------------------------------------
+      - name: Application Health Check
+        run: |
+          port=$(docker compose \
+            -f docker-compose.prod.yml port app 8080 | cut -d: -f2)
+
+          curl -fsS \
+            --retry 10 \
+            --retry-connrefused \
+            --retry-delay 2 \
+            "http://127.0.0.1:$port/api/v1/health"
+
+      # --------------------------------------
+      # 4.6 CLEANUP
+      # --------------------------------------
+      - name: Cleanup Old Images
+        run: docker image prune -f
